@@ -54,6 +54,14 @@ Each entry gives the decision, the rationale, the alternatives, and an evidence 
   need no prompt change). The OpenAI-compatible endpoint (rejected: the native starter works, and
   001 R-1 keeps it only as a fallback).
 - **Evidence**: **Verified** by live calls (runs 2 and 4 cover every probe).
+- **2026-11-28 (implementation, T007)**: re-run of `ThinkingSmokeIT`. `includeThoughts=true`,
+  `maxOutputTokens=1024`: 18 thought / 27 answer parts, finish `MAX_TOKENS`, first part 2.7 s.
+  `includeThoughts=true`, `maxOutputTokens=2048`: 503. `thinkingBudget=512`: 400.
+  `includeThoughts=false`, `maxOutputTokens=2048`: 21 thought / 42 answer parts, `STOP`, 2.3 s.
+  `includeThoughts=false` (repeat): 35 thought / 40 answer parts, `STOP`, 2.2 s.
+  `includeThoughts` unset: 503. Every successful probe returned thought parts > 0 and answer parts > 0.
+  Outcome (a) confirmed: `support.reply.thinking.mode=native` and `include-thoughts=true` kept.
+  The tag-splitter tasks T017–T021 (and T025) are skipped.
 
 ## R-2. Streaming API: `.stream().chatResponse()` and routing by `isThought`
 

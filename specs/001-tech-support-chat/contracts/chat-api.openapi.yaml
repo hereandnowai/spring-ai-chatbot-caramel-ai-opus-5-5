@@ -22,7 +22,7 @@ paths:
       responses:
         '200':
           description: >-
-            Streamed reply. Events are `token`, then either `done` or `error`.
+            Streamed reply. Events are `thinking` and `token` (interleaved), then either `done` or `error`.
             See sse-events.md.
           content:
             text/event-stream:

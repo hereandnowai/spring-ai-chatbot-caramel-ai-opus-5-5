@@ -1,13 +1,16 @@
 package ai.caramel.support.chat;
 
 /**
- * One event in a streamed reply. The controller maps these to SSE events named {@code token},
- * {@code done}, and {@code error} (contracts/sse-events.md).
+ * One event in a streamed reply. The controller maps these to SSE events named {@code thinking},
+ * {@code token}, {@code done}, and {@code error} (contracts/sse-events.md).
  */
 public sealed interface ChatEvent {
 
     /** A chunk of assistant text, in arrival order. */
     record Token(String text) implements ChatEvent {}
+
+    /** Reasoning text, in arrival order. Never answer text. Never stored in memory. */
+    record Thinking(String text) implements ChatEvent {}
 
     /** The reply completed normally. */
     record Done() implements ChatEvent {}

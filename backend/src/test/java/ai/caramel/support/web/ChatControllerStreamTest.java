@@ -84,6 +84,18 @@ class ChatControllerStreamTest {
     }
 
     @Test
+    void streamsThinkingAsItsOwnEventBeforeTokens() throws Exception {
+        when(chatService.stream(any(), any())).thenReturn(Flux.just(
+                new ChatEvent.Thinking("a\nb"), new ChatEvent.Token("answer"), new ChatEvent.Done()));
+
+        String body = streamBody(validRequest("hi"));
+
+        // Thinking is its own SSE event, and its data is a JSON string with an escaped newline.
+        assertThat(body).contains("event:thinking").contains("\"a\\nb\"");
+        assertThat(body.indexOf("event:thinking")).isLessThan(body.indexOf("event:token"));
+    }
+
+    @Test
     void failureIsSentAsErrorEventWithFixedMessage() throws Exception {
         when(chatService.stream(any(), any())).thenReturn(Flux.just(
                 new ChatEvent.Failed(ChatFailure.of(ChatErrorCode.TIMEOUT))));

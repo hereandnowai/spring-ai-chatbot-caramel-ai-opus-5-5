@@ -15,8 +15,12 @@ export interface ApiError {
   retryAfterSeconds?: number;
 }
 
-/** Events decoded from the SSE stream (contracts/sse-events.md). */
+/**
+ * Events decoded from the SSE stream (contracts/sse-events.md). `thinking` carries the model's
+ * reasoning; it is kept apart from the answer text carried by `token`.
+ */
 export type ChatEvent =
+  | { type: 'thinking'; text: string }
   | { type: 'token'; text: string }
   | { type: 'done' }
   | { type: 'error'; code: ChatErrorCode; message: string };
@@ -28,6 +32,9 @@ export type MessageRole = 'user' | 'assistant';
  * replies can be retried.
  */
 export type MessageStatus = 'complete' | 'streaming' | 'interrupted' | 'failed';
+
+/** State of an assistant reply's thinking (data-model.md "ChatMessage"). */
+export type ThinkingStatus = 'streaming' | 'done' | 'stopped';
 
 export interface ChatFailure {
   code: ChatErrorCode;
@@ -41,4 +48,8 @@ export interface ChatMessage {
   content: string;
   status: MessageStatus;
   error?: ChatFailure;
+  thinking?: string;
+  thinkingStatus?: ThinkingStatus;
+  thinkingStartedAt?: number;
+  thinkingEndedAt?: number;
 }

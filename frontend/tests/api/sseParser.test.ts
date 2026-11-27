@@ -61,4 +61,34 @@ describe('SseParser', () => {
     const parser = new SseParser();
     expect(parser.push('event: token\ndata: not-json\n\n')).toEqual([]);
   });
+
+  it('decodes a thinking event containing a newline', () => {
+    const parser = new SseParser();
+    const events = parser.push('event: thinking\ndata: "line one\\nline two"\n\n');
+    expect(events).toEqual([{ type: 'thinking', text: 'line one\nline two' }]);
+  });
+
+  it('drops a malformed thinking payload instead of throwing', () => {
+    const parser = new SseParser();
+    expect(parser.push('event: thinking\ndata: not-json\n\n')).toEqual([]);
+  });
+
+  it('keeps the order of interleaved thinking and token events in one chunk', () => {
+    const parser = new SseParser();
+    const events = parser.push(
+      'event: thinking\ndata: "t1"\n\nevent: token\ndata: "a"\n\nevent: thinking\ndata: "t2"\n\nevent: done\ndata: {}\n\n',
+    );
+    expect(events).toEqual([
+      { type: 'thinking', text: 't1' },
+      { type: 'token', text: 'a' },
+      { type: 'thinking', text: 't2' },
+      { type: 'done' },
+    ]);
+  });
+
+  it('reassembles a thinking event split across two chunks', () => {
+    const parser = new SseParser();
+    expect(parser.push('event: thin')).toEqual([]);
+    expect(parser.push('king\ndata: "why"\n\n')).toEqual([{ type: 'thinking', text: 'why' }]);
+  });
 });

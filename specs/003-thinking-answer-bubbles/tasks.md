@@ -125,7 +125,7 @@ type and parser. The tag-splitter fallback lives here too, but only when mode=ta
 
 **⚠️ CRITICAL**: No user-story work starts until this phase is complete.
 
-- [ ] T007 Run research spike R-1 (does `gemma-4-26b-a4b-it` return native thought parts?) with backend/src/test/java/ai/caramel/support/live/ThinkingSmokeIT.java and record the outcome in specs/003-thinking-answer-bubbles/research.md. Verify: `cd backend && mvn -B test -Dtest=ThinkingSmokeIT && cat target/eval-report/thinking-spike.txt`
+- [X] T007 Run research spike R-1 (does `gemma-4-26b-a4b-it` return native thought parts?) with backend/src/test/java/ai/caramel/support/live/ThinkingSmokeIT.java and record the outcome in specs/003-thinking-answer-bubbles/research.md. Verify: `cd backend && mvn -B test -Dtest=ThinkingSmokeIT && cat target/eval-report/thinking-spike.txt`
   - Details: the IT already exists; do not change it. Read the
     `thoughts-on max-output-tokens=2048` line of `backend/target/eval-report/thinking-spike.txt`.
     - **Outcome (a) native**: that line (or any successful probe) shows thought parts > 0 and
@@ -140,7 +140,7 @@ type and parser. The tag-splitter fallback lives here too, but only when mode=ta
   - Record the result in research.md, set support.reply.thinking.mode, and skip the T017–T021 and T025 tag-splitter tasks if mode=native.
     Add a dated line under "R-1" in research.md with the counts, finish reasons, and the chosen
     mode. Write only counts and status codes, never model text.
-- [ ] T008 [P] Merge the `thinking` event into the base SSE contract in specs/001-tech-support-chat/contracts/sse-events.md. Verify: `grep -nF "*( thinking / token ) ( done / error )" specs/001-tech-support-chat/contracts/sse-events.md && grep -n "support.reply.thinking.enabled" specs/001-tech-support-chat/contracts/sse-events.md`
+- [X] T008 [P] Merge the `thinking` event into the base SSE contract in specs/001-tech-support-chat/contracts/sse-events.md. Verify: `grep -nF "*( thinking / token ) ( done / error )" specs/001-tech-support-chat/contracts/sse-events.md && grep -n "support.reply.thinking.enabled" specs/001-tech-support-chat/contracts/sse-events.md`
   - Details: apply the first row of "Required edits to the base documents" in
     `specs/003-thinking-answer-bubbles/contracts/sse-thinking-event.md`: replace the grammar with
     `stream = *( thinking / token ) ( done / error )`; add a `### thinking` section (data is a JSON
@@ -148,33 +148,33 @@ type and parser. The tag-splitter fallback lives here too, but only when mode=ta
     `support.reply.thinking.enabled=false`); add the server rule "thinking is never written to
     memory, never sent back to the model, never logged"; add the client rule "`thinking` never
     changes answer text, status, or retry rules"; add the "Thinking, then the answer" example.
-- [ ] T009 [P] Update the `200` response description in specs/001-tech-support-chat/contracts/chat-api.openapi.yaml. Verify: `grep -nF "(interleaved)" specs/001-tech-support-chat/contracts/chat-api.openapi.yaml`
+- [X] T009 [P] Update the `200` response description in specs/001-tech-support-chat/contracts/chat-api.openapi.yaml. Verify: `grep -nF "(interleaved)" specs/001-tech-support-chat/contracts/chat-api.openapi.yaml`
   - Details: change "Events are `token`, then either `done` or `error`." to "Events are `thinking`
     and `token` (interleaved), then either `done` or `error`."
-- [ ] T010 [P] Add the stream-events paragraph below the table in Section 8 of 001-prd.md. Verify: `grep -nF "support.reply.thinking.enabled=true" 001-prd.md`
+- [X] T010 [P] Add the stream-events paragraph below the table in Section 8 of 001-prd.md. Verify: `grep -nF "support.reply.thinking.enabled=true" 001-prd.md`
   - Details: add exactly: "The SSE stream carries `token` (answer text), `thinking` (the model's
     reasoning, shown in a separate bubble, never stored in memory, sent only when
     `support.reply.thinking.enabled=true`), and a terminal `done` or `error`. See
     `specs/001-tech-support-chat/contracts/sse-events.md`."
-- [ ] T011 Add the test `streamsThinkingAsItsOwnEventBeforeTokens` in backend/src/test/java/ai/caramel/support/web/ChatControllerStreamTest.java (expected to FAIL to compile until T012). Verify: `cd backend && mvn -q -B test -Dtest=ChatControllerStreamTest`
+- [X] T011 Add the test `streamsThinkingAsItsOwnEventBeforeTokens` in backend/src/test/java/ai/caramel/support/web/ChatControllerStreamTest.java (expected to FAIL to compile until T012). Verify: `cd backend && mvn -q -B test -Dtest=ChatControllerStreamTest`
   - Details: stub `chatService.stream(any(), any())` to return
     `Flux.just(new ChatEvent.Thinking("a\nb"), new ChatEvent.Token("answer"), new ChatEvent.Done())`.
     Perform the request the same way `streamsTokensThenDoneAsServerSentEvents` does. Assert the body
     contains an `event:thinking` frame whose data is the JSON string `"a\nb"` (escaped newline,
     match the existing assertion style in `newlinesInTokensAreEncodedInsideTheJsonString`), and
     that `body.indexOf("event:thinking") < body.indexOf("event:token")`.
-- [ ] T012 Add `record Thinking(String text) implements ChatEvent {}` in backend/src/main/java/ai/caramel/support/chat/ChatEvent.java and its `case ChatEvent.Thinking thinking ->` branch in `toSse` in backend/src/main/java/ai/caramel/support/web/ChatController.java. Verify: `cd backend && mvn -q -B test -Dtest=ChatControllerStreamTest`
+- [X] T012 Add `record Thinking(String text) implements ChatEvent {}` in backend/src/main/java/ai/caramel/support/chat/ChatEvent.java and its `case ChatEvent.Thinking thinking ->` branch in `toSse` in backend/src/main/java/ai/caramel/support/web/ChatController.java. Verify: `cd backend && mvn -q -B test -Dtest=ChatControllerStreamTest`
   - Details: both files change together, because the `switch` in `toSse` must stay exhaustive.
     Encode exactly like `Token`: `objectMapper.writeValueAsString(thinking.text())` with
     `.event("thinking")` (research R-9). Javadoc on `Thinking`: "Reasoning text, in arrival order.
     Never answer text. Never stored in memory." Update the `ChatEvent` interface Javadoc to list
     `thinking`. Do not change `switchOnFirst` (only a first `Failed` becomes HTTP 503).
-- [ ] T013 [P] Add the thinking types in frontend/src/types/chat.ts. Verify: `cd frontend && npx tsc --noEmit`
+- [X] T013 [P] Add the thinking types in frontend/src/types/chat.ts. Verify: `cd frontend && npx tsc --noEmit`
   - Details: add `export type ThinkingStatus = 'streaming' | 'done' | 'stopped';`; add
     `| { type: 'thinking'; text: string }` to `ChatEvent`; add optional fields to `ChatMessage`:
     `thinking?: string; thinkingStatus?: ThinkingStatus; thinkingStartedAt?: number; thinkingEndedAt?: number;`
     (data-model.md "ChatMessage"). Update the `ChatEvent` comment to mention `thinking`.
-- [ ] T014 Add thinking cases in frontend/tests/api/sseParser.test.ts (expected to FAIL until T015). Verify: `cd frontend && npx vitest run tests/api/sseParser.test.ts`
+- [X] T014 Add thinking cases in frontend/tests/api/sseParser.test.ts (expected to FAIL until T015). Verify: `cd frontend && npx vitest run tests/api/sseParser.test.ts`
   - Details: four new `it` blocks:
     1. `event: thinking\ndata: "line one\\nline two"\n\n` gives
        `[{ type: 'thinking', text: 'line one\nline two' }]`.
@@ -182,11 +182,11 @@ type and parser. The tag-splitter fallback lives here too, but only when mode=ta
     3. One chunk with thinking, token, thinking, done gives the four events in that order.
     4. A thinking event split across two `push` calls is reassembled.
     Keep the existing "ignores unknown event names" test unchanged.
-- [ ] T015 Decode the `thinking` event like `token` in frontend/src/api/sseParser.ts. Verify: `cd frontend && npx vitest run tests/api/sseParser.test.ts`
+- [X] T015 Decode the `thinking` event like `token` in frontend/src/api/sseParser.ts. Verify: `cd frontend && npx vitest run tests/api/sseParser.test.ts`
   - Details: add `case 'thinking':` to `parseEvent`. Generalise `decodeToken` into
     `decodeText(data, type: 'token' | 'thinking')` that returns `{ type, text }` only when
     `JSON.parse(data)` is a string, else `null`. Update the class comment.
-- [ ] T016 [P] Create the classifier interface in backend/src/main/java/ai/caramel/support/chat/ReplyPartClassifier.java. Verify: `cd backend && mvn -q -B -DskipTests compile`
+- [X] T016 [P] Create the classifier interface in backend/src/main/java/ai/caramel/support/chat/ReplyPartClassifier.java. Verify: `cd backend && mvn -q -B -DskipTests compile`
   - Details (research R-8):
     ```java
     public interface ReplyPartClassifier {
@@ -197,7 +197,7 @@ type and parser. The tag-splitter fallback lives here too, but only when mode=ta
     }
     ```
     (`org.springframework.ai.chat.prompt.ChatOptions`, `org.springframework.ai.chat.model.ChatResponse`.)
-- [ ] T017 (only if mode=tags) Write the splitter test in backend/src/test/java/ai/caramel/support/chat/ThinkingTagSplitterTest.java (expected to FAIL to compile until T018). Verify: `cd backend && mvn -q -B test -Dtest=ThinkingTagSplitterTest`
+- [X] T017 (skipped: mode=native (T007)) (only if mode=tags) Write the splitter test in backend/src/test/java/ai/caramel/support/chat/ThinkingTagSplitterTest.java (expected to FAIL to compile until T018). Verify: `cd backend && mvn -q -B test -Dtest=ThinkingTagSplitterTest`
   - Details: API under test: `new ThinkingTagSplitter()`, `List<ChatEvent> push(String chunk)`,
     `List<ChatEvent> flush()`. Helper: concatenate all `Thinking` texts and all `Token` texts from
     `push` + `flush` output. Tests:
@@ -209,7 +209,7 @@ type and parser. The tag-splitter fallback lives here too, but only when mode=ta
     4. Unclosed: `"<thinking>never closed"` then `flush()` gives only Thinking `"never closed"`.
     5. Near miss: `"<thin"` then `"g>"` gives Token text `"<thing>"`.
     6. No event has empty text.
-- [ ] T018 (only if mode=tags) Implement the streaming tag state machine in backend/src/main/java/ai/caramel/support/chat/ThinkingTagSplitter.java. Verify: `cd backend && mvn -q -B test -Dtest=ThinkingTagSplitterTest`
+- [X] T018 (skipped: mode=native (T007)) (only if mode=tags) Implement the streaming tag state machine in backend/src/main/java/ai/caramel/support/chat/ThinkingTagSplitter.java. Verify: `cd backend && mvn -q -B test -Dtest=ThinkingTagSplitterTest`
   - Details (data-model.md "ThinkingTagSplitter"): fields `boolean inThinking` and
     `StringBuilder pending`. `push`: append the chunk to `pending`, then repeatedly find the awaited
     tag (`<thinking>` when not in thinking, `</thinking>` when in thinking); emit text before it to
@@ -217,19 +217,19 @@ type and parser. The tag-splitter fallback lives here too, but only when mode=ta
     tag remains, emit everything except the longest suffix that is a prefix of the awaited tag,
     and keep that suffix in `pending`. `flush()`: emit `pending` to the current channel and clear it.
     Never emit empty text. Not thread-safe; one instance per reply. Package-private class.
-- [ ] T019 (only if mode=tags) Write the tagged classifier test in backend/src/test/java/ai/caramel/support/chat/TaggedThinkingClassifierTest.java (expected to FAIL to compile until T020). Verify: `cd backend && mvn -q -B test -Dtest=TaggedThinkingClassifierTest`
+- [X] T019 (skipped: mode=native (T007)) (only if mode=tags) Write the tagged classifier test in backend/src/test/java/ai/caramel/support/chat/TaggedThinkingClassifierTest.java (expected to FAIL to compile until T020). Verify: `cd backend && mvn -q -B test -Dtest=TaggedThinkingClassifierTest`
   - Details: (1) parts marked `isThought=true` are dropped; (2) `answer("a<think")`,
     `answer("ing>r</thinking>b")` give Token `"a"`, Thinking `"r"`, Token `"b"` (concatenate per
     type); (3) an unclosed tag at the end is flushed as Thinking; (4) two subscriptions to
     `classify` do not share splitter state; (5) `requestOptions(true)` and `requestOptions(false)`
     both build a `GoogleGenAiChatOptions` with `getIncludeThoughts() == false`.
-- [ ] T020 (only if mode=tags) Implement the fallback classifier in backend/src/main/java/ai/caramel/support/chat/TaggedThinkingClassifier.java. Verify: `cd backend && mvn -q -B test -Dtest=TaggedThinkingClassifierTest`
+- [X] T020 (skipped: mode=native (T007)) (only if mode=tags) Implement the fallback classifier in backend/src/main/java/ai/caramel/support/chat/TaggedThinkingClassifier.java. Verify: `cd backend && mvn -q -B test -Dtest=TaggedThinkingClassifierTest`
   - Details: `public final class TaggedThinkingClassifier implements ReplyPartClassifier`.
     `classify`: `Flux.defer(() -> { var splitter = new ThinkingTagSplitter(); return responses
     .flatMapIterable(results, null-safe) .filter(not isThought) .map(text) .filter(non-empty)
     .concatMapIterable(splitter::push) .concatWith(Flux.defer(() -> Flux.fromIterable(splitter.flush()))); })`.
     `requestOptions(any)` returns `GoogleGenAiChatOptions.builder().includeThoughts(false)`.
-- [ ] T021 [P] (only if mode=tags) Write the tag instruction in backend/src/main/resources/prompts/thinking-tags.st. Verify: `test -s backend/src/main/resources/prompts/thinking-tags.st && grep -c "<thinking>" backend/src/main/resources/prompts/thinking-tags.st`
+- [X] T021 [P] (skipped: mode=native (T007)) (only if mode=tags) Write the tag instruction in backend/src/main/resources/prompts/thinking-tags.st. Verify: `test -s backend/src/main/resources/prompts/thinking-tags.st && grep -c "<thinking>" backend/src/main/resources/prompts/thinking-tags.st`
   - Details: two or three sentences: put your reasoning first, inside one `<thinking>...</thinking>`
     block, then write the answer after the closing tag; the reasoning must follow the same rules as
     the answer (no invented account data, pricing, or policies; no credentials). Do not use `{` or
