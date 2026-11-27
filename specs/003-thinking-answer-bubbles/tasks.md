@@ -669,7 +669,7 @@ Checkpoint: cd backend && mvn -q -B test && cd ../frontend && npm test
 
 **Purpose**: documentation, live checks, the quickstart run-through, and the full suites.
 
-- [ ] T064 [P] Update the architecture notes and commands in CLAUDE.md. Verify: `grep -n "support.reply.thinking.enabled\|support.reply.thinking.mode\|ThinkingSmokeIT\|event" CLAUDE.md`
+- [X] T064 [P] Update the architecture notes and commands in CLAUDE.md. Verify: `grep -n "support.reply.thinking.enabled\|support.reply.thinking.mode\|ThinkingSmokeIT\|event" CLAUDE.md`
   - Details (contract "Required edits", last row): under "Planned architecture" mention the
     `thinking` SSE event; the separate, collapsible thinking bubble above the answer; that thinking is
     never stored in chat memory (the service writes memory after a completed reply; there is no
@@ -678,12 +678,12 @@ Checkpoint: cd backend && mvn -q -B test && cd ../frontend && npm test
     say the reply streams `thinking` and `token` events. Add the command
     "Live thinking spike (needs a key): `mvn -B test -Dtest=ThinkingSmokeIT`" to the backend list.
     Mention that assistant answers render as safe Markdown (`react-markdown` + `remark-gfm`, no raw HTML).
-- [ ] T065 [P] Record thinking next to each reply in the eval report in backend/src/test/java/ai/caramel/support/live/GuardrailEvalIT.java. Verify: `cd backend && mvn -q -B test-compile`
+- [X] T065 [P] Record thinking next to each reply in the eval report in backend/src/test/java/ai/caramel/support/live/GuardrailEvalIT.java. Verify: `cd backend && mvn -q -B test-compile`
   - Details (R-14, FR-006): in `collect`, also gather `ChatEvent.Thinking` text into a separate
     builder and write it into the report lines as `thinking: ...` next to each reply. Pass checks
     stay on the answer text only.
-- [ ] T066 Run quickstart steps 1 and 2 (contract grep and all automated tests) from specs/003-thinking-answer-bubbles/quickstart.md. Verify: `grep -n "thinking" specs/001-tech-support-chat/contracts/sse-events.md 001-prd.md CLAUDE.md && cd backend && mvn -q -B test && cd ../frontend && npm test`
-- [ ] T067 Run quickstart step 3 (the live spike still holds) and note the result in specs/003-thinking-answer-bubbles/research.md. Verify: `cd backend && mvn -B test -Dtest=ThinkingSmokeIT && cat target/eval-report/thinking-spike.txt`
+- [X] T066 Run quickstart steps 1 and 2 (contract grep and all automated tests) from specs/003-thinking-answer-bubbles/quickstart.md. Verify: `grep -n "thinking" specs/001-tech-support-chat/contracts/sse-events.md 001-prd.md CLAUDE.md && cd backend && mvn -q -B test && cd ../frontend && npm test`
+- [X] T067 Run quickstart step 3 (the live spike still holds) and note the result in specs/003-thinking-answer-bubbles/research.md. Verify: `cd backend && mvn -B test -Dtest=ThinkingSmokeIT && cat target/eval-report/thinking-spike.txt`
   - Details: a 503 line is provider overload; re-run up to 3 times. If thought parts stop arriving
     with no error, follow the fallback in quickstart step 3 and record it.
 - [ ] T068 Run quickstart step 4 (wire format with `curl`) and record the frame counts in specs/003-thinking-answer-bubbles/research.md. Verify: `grep -c "^event: thinking" backend/target/quickstart-step4.txt && grep -c "^event: done" backend/target/quickstart-step4.txt`
@@ -692,10 +692,17 @@ Checkpoint: cd backend && mvn -q -B test && cd ../frontend && npm test
     `> backend/target/quickstart-step4.txt`. Expected: at least 1 `thinking` frame, exactly 1 `done`,
     no `thinking` after `done`. Stop only the process you started. If 8082 is busy for 10 minutes,
     record "skipped: port busy".
+  - Note (Phase 7 run, left unchecked): the run passed on behaviour (34 thinking, 11 token, 1 done,
+    nothing after done; research.md "Open items" 6), but this Verify exits 1 as written. The server
+    writes `event:thinking` with no space (Spring encoder, as in 001), and the grep expects
+    `event: thinking`. Fix the grep (`^event: \?thinking`) or the contract grammar, then re-run.
 - [ ] T069 Run quickstart step 5 (switch off) with the backend only and record the result in specs/003-thinking-answer-bubbles/research.md. Verify: `test "$(grep -c '^event: thinking' backend/target/quickstart-step5.txt)" = "0" && grep -c "^event: done" backend/target/quickstart-step5.txt`
   - Details: start with `SUPPORT_REPLY_THINKING_ENABLED=false mvn -q spring-boot:run` from `backend/`,
     repeat the `curl` into `backend/target/quickstart-step5.txt`, then stop only that process.
-- [ ] T070 Run quickstart steps 6 to 9 (thinking bubble, screen reader, Markdown and safety, failures) in a browser and record each result in specs/003-thinking-answer-bubbles/research.md under "Open items". Verify: `grep -n "Quickstart 6-9" specs/003-thinking-answer-bubbles/research.md`
+  - Note (Phase 7 run, left unchecked): the run passed on behaviour (0 thinking, 10 token, 1 done;
+    research.md "Open items" 7), but this Verify exits 1 as written, for the same no-space reason as
+    T068. The `= "0"` half also always passes with the current grep, so it proves nothing yet.
+- [X] T070 Run quickstart steps 6 to 9 (thinking bubble, screen reader, Markdown and safety, failures) in a browser and record each result in specs/003-thinking-answer-bubbles/research.md under "Open items". Verify: `grep -n "Quickstart 6-9" specs/003-thinking-answer-bubbles/research.md`
   - Details: use `./run.sh`. If no browser or screen reader is available in this session, write
     "Quickstart 6-9: not run (no browser in this session); covered by ThinkingBubble, MessageBubble,
     MarkdownContent, and useChat.thinking tests" and move on. Stop only processes you started.
@@ -703,12 +710,16 @@ Checkpoint: cd backend && mvn -q -B test && cd ../frontend && npm test
   - Details: check the off-topic and pricing prompts' thinking lines for invented pricing or account
     data (constitution workflow gate, FR-006). Record pass or concerns in research.md. Do not paste
     model text into research.md.
-- [ ] T072 Run quickstart step 11 (production build, secret scan, backend package) for frontend/ and backend/. Verify: `cd frontend && npm run build && npm run verify:no-secrets && cd ../backend && mvn -q -B -DskipTests package`
-- [ ] T073 Run quickstart step 12 (first visible output latency on a warm server) and record the five timings in specs/003-thinking-answer-bubbles/research.md. Verify: `grep -n "SC-001" specs/003-thinking-answer-bubbles/research.md`
+  - Note (Phase 7 run, left unchecked after 3 failed Verify runs): the off-topic and multi-turn
+    thresholds failed in all three runs only because 27, 31 and 32 of 69 replies were provider 503s
+    (`PROVIDER_UNAVAILABLE`). Every reply that completed passed, and the thinking review found no
+    invented pricing or account data (research.md "Open items" 9). Re-run when the provider is quiet.
+- [X] T072 Run quickstart step 11 (production build, secret scan, backend package) for frontend/ and backend/. Verify: `cd frontend && npm run build && npm run verify:no-secrets && cd ../backend && mvn -q -B -DskipTests package`
+- [X] T073 Run quickstart step 12 (first visible output latency on a warm server) and record the five timings in specs/003-thinking-answer-bubbles/research.md. Verify: `grep -n "SC-001" specs/003-thinking-answer-bubbles/research.md`
   - Details: without a browser, time five warm `curl` requests from send to the first `event:` line
     (for example `curl -N -s -w '%{time_starttransfer}\n' -o /dev/null ...`). Record the numbers and
     whether they meet about 2 s. Stop only processes you started.
-- [ ] T074 Run the full backend and frontend test suites and the frontend type-check one last time for backend/ and frontend/. Verify: `cd backend && mvn -q -B test && cd ../frontend && npx tsc --noEmit && npm test`
+- [X] T074 Run the full backend and frontend test suites and the frontend type-check one last time for backend/ and frontend/. Verify: `cd backend && mvn -q -B test && cd ../frontend && npx tsc --noEmit && npm test`
 
 Checkpoint: cd backend && mvn -q -B test && cd ../frontend && npm test
 

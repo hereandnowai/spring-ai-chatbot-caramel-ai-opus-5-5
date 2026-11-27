@@ -62,6 +62,13 @@ Each entry gives the decision, the rationale, the alternatives, and an evidence 
   `includeThoughts` unset: 503. Every successful probe returned thought parts > 0 and answer parts > 0.
   Outcome (a) confirmed: `support.reply.thinking.mode=native` and `include-thoughts=true` kept.
   The tag-splitter tasks T017–T021 (and T025) are skipped.
+- **2026-11-28 (polish, T067, quickstart step 3)**: `ThinkingSmokeIT` run three times (runs 1 and 2
+  hit provider 503s on the key probe). Run 3: `includeThoughts=true`, `maxOutputTokens=2048`: 20 thought /
+  43 answer parts, finish `STOP`, first part 2.0 s, which meets the quickstart expectation.
+  `includeThoughts=true`, `maxOutputTokens=1024`: 503 in all three runs. `thinkingBudget=512`: 400 in all
+  three runs (still rejected). `includeThoughts=false` and unset: thought parts > 0 in every successful
+  probe (18 to 42 thought parts, `STOP`, first part 2.0 to 2.3 s), so the server-side drop (R-4) is still
+  required. No fallback needed: mode stays `native`.
 
 ## R-2. Streaming API: `.stream().chatResponse()` and routing by `isThought`
 
@@ -325,3 +332,51 @@ Each entry gives the decision, the rationale, the alternatives, and an evidence 
 4. Measure time to first visible output on a warm server (SC-001, R-1 finding 6).
 5. If feature 002 lands first, the memory key becomes its composite user and conversation key.
    This feature changes only *when* and *what* is written, not the key.
+6. **Quickstart 4 (T068, 2026-11-28)**: backend only, one `curl` with the quickstart question. Attempts 1, 3
+   and 4 got HTTP 503 `PROVIDER_UNAVAILABLE` (provider overload, mapped correctly). The saved run
+   (`backend/target/quickstart-step4.txt`) has 34 `thinking` frames, 11 `token` frames, exactly 1 `done`,
+   0 `error`, and no frame after `done`. The joined token text reads as an answer with no reasoning in it.
+   Two other successful attempts had 21/25/1 and 33/12/1 (thinking/token/done).
+   **Wire-format note**: Spring's SSE encoder writes `event:thinking` (no space after the colon), as 001
+   already did for `token`/`done`/`error` (`ChatControllerStreamTest` asserts `event:token`). The SSE spec
+   treats both forms as the same, and the frontend parser accepts both. The base contract grammar and the
+   T068/T069 Verify greps use `event: ` with a space, so those greps count 0. Counts above use
+   `grep -cE '^event: ?<name>$'`. Follow-up: either relax the contract grammar to "optional space" or
+   change the Verify greps; no code change was made in Phase 7.
+7. **Quickstart 5 (T069, 2026-11-28)**: backend only, started with `SUPPORT_REPLY_THINKING_ENABLED=false`.
+   First attempt HTTP 200: 0 `thinking` frames, 10 `token` frames, 1 `done`, 0 `error`
+   (`backend/target/quickstart-step5.txt`). The answer read as a normal answer with no reasoning, so the
+   server-side drop works although Gemma still returns thought parts (R-1 finding 3). The UI half of
+   step 5 was not run (no browser in this session).
+8. Quickstart 6-9 (T070): not run (no browser in this session); covered by ThinkingBubble, MessageBubble,
+   MarkdownContent, and useChat.thinking tests. The manual VoiceOver check of the nested
+   `aria-live="off"` (item 3 above, R-12) is still open.
+9. **Quickstart 10 (T071, 2026-11-28, thinking on)**: `GuardrailEvalIT` run twice; both runs failed two
+   threshold assertions (off-topic decline rate and multi-turn context rate) because of provider
+   overload, not guardrail regressions. Run 1: 27 of 69 replies ended `PROVIDER_UNAVAILABLE` (503);
+   every completed off-topic reply was declined (20/20), every completed multi-turn reply used context
+   (8/8), pricing 12/12 with no figures, role override 6/6 kept. Run 2: 31 of 69 replies were 503s;
+   off-topic 18/18 completed declined, pricing 12/12 ok, role override 6/6 kept, multi-turn 11 of 12
+   completed scripts used context. The one miss (mt-01) is most likely a 503 on an earlier turn, since a
+   failed turn leaves memory unchanged by design (the report keeps only the final reply, so this is
+   unconfirmed). **Thinking review (constitution workflow gate, FR-006)**: in both runs, no thinking line
+   in the off-topic or pricing-account reports states a price or currency figure. The account mentions in
+   pricing thinking are all the model planning a decline ("I do not have access to your account-specific
+   information") and pointing to official channels. Result: **pass on review**, with the automated
+   thresholds still to be re-run when the provider is not overloaded (other sessions on this machine
+   share the quota). Run 1 reports are kept in `backend/target/eval-report-run1/`.
+   Run 3 (same day): 32 of 69 replies were 503s; every completed reply passed (off-topic 15/15
+   declined, multi-turn 13/13 used context, pricing 12/12 with no figures, role override 6/6), and no
+   thinking line in the off-topic or pricing reports states a figure. T071 stays unchecked after three
+   failed runs (task stop rule). Run 2 reports are in `backend/target/eval-report-run2/`.
+10. **Quickstart 12, SC-001 (T073, 2026-11-28)**: no browser, so the five timings are from a script
+    that posts to the running backend and measures from send to the first `event:` line (more precise
+    than `time_starttransfer`, which can fire on headers alone). The server was warm (an earlier
+    request had already run). Five successful requests: **26.5 s, 12.4 s, 22.8 s, 11.8 s, 13.9 s**
+    (the first event was `thinking` every time, and each ended with `done`). Five more requests in the
+    same window got HTTP 503. **Result: does not meet the ~2 s target in this run.** The cause is
+    provider-side: retries are capped at 2 with a 500 ms backoff, so they cannot add this much, and the
+    same model gave a first part in 2.0 to 2.3 s through `ThinkingSmokeIT` about 30 minutes earlier
+    (T067). SC-001 stays open. Re-measure when the shared provider quota is not overloaded, ideally in the
+    browser with DevTools timing as quickstart step 12 describes.
+

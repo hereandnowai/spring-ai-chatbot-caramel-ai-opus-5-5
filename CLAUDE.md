@@ -15,7 +15,8 @@ Backend, run from `backend/`:
 - All tests: `mvn -q -B test` (the live tests are skipped without a key)
 - One test class: `mvn -B test -Dtest=ChatServiceStreamTest`
 - Live provider smoke test (needs a key): `mvn -B test -Dtest=ProviderSmokeIT`
-- Live guardrail evals (needs a key; replies are written to `backend/target/eval-report/` for review): `mvn -B test -Dtest=GuardrailEvalIT`
+- Live guardrail evals (needs a key; replies and their thinking are written to `backend/target/eval-report/` for review): `mvn -B test -Dtest=GuardrailEvalIT`
+- Live thinking spike (needs a key): `mvn -B test -Dtest=ThinkingSmokeIT`
 
 Frontend, run from `frontend/`:
 
@@ -40,10 +41,13 @@ React + TypeScript SPA → HTTP/SSE → Spring Boot backend (Spring AI) → Goog
 - Keep the backend layers separate: controller (HTTP/SSE), service (ChatClient orchestration, system prompt, conversation handling), and Spring AI configuration (model, API key, chat memory).
 - Conversation memory is Spring AI chat memory, held in memory and keyed by a `conversationId` the client supplies. Nothing survives a server restart, and chat history is not persisted across sessions.
 - The system prompt defines the Caramel AI support persona and scope limits. Persona and guardrail changes belong there, not in the UI.
+- Thinking (feature 003): the model's reasoning streams as its own `thinking` SSE event, never mixed into `token` (answer) events. The UI shows it in a separate, collapsible thinking bubble above the answer bubble, with an accessible toggle and no screen-reader announcement while it streams. Thinking is never stored in chat memory: there is no `MessageChatMemoryAdvisor`; the service reads history itself and writes only the customer message and the answer text after a completed reply.
+- Thinking settings: `support.reply.thinking.enabled` (default `true`; `false` sends no `thinking` events and drops thought parts on the server) and `support.reply.thinking.mode` (`native`, the default, reads Gemma's thought parts; `tags` is reserved for a tag-based fallback that is not built yet, so startup fails with it; see `specs/003-thinking-answer-bubbles/research.md` R-1 and R-8).
+- Assistant answers render as safe Markdown (`react-markdown` + `remark-gfm`, no raw HTML, no `rehype-raw`). Thinking renders as plain text.
 
 API (draft):
 
-- `POST /api/chat`: body `{ conversationId, message }`, reply streamed over SSE.
+- `POST /api/chat`: body `{ conversationId, message }`, reply streamed over SSE as `thinking` and `token` events, then one terminal `done` or `error` event (see `specs/001-tech-support-chat/contracts/sse-events.md`).
 - `DELETE /api/chat/{conversationId}`: clears that conversation's memory. This backs the "New chat" action.
 
 ## Constraints that shape the code
