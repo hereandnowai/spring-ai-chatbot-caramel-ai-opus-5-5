@@ -1,5 +1,7 @@
+import { memo } from 'react';
 import type { ChatMessage } from '../types/chat';
 import { ErrorBanner } from './ErrorBanner';
+import { MarkdownContent } from './MarkdownContent';
 import { ThinkingBubble } from './ThinkingBubble';
 
 interface Props {
@@ -13,7 +15,9 @@ const LABELS: Record<ChatMessage['role'], string> = {
   assistant: 'Caramel AI support',
 };
 
-export function MessageBubble({ message, onRetry }: Props) {
+// Memoized so a streaming update re-renders (and re-parses Markdown for) only the message that
+// changed. Messages are patched immutably, so earlier bubbles keep their props (research R-11).
+export const MessageBubble = memo(function MessageBubble({ message, onRetry }: Props) {
   const isStopped = message.status === 'failed' || message.status === 'interrupted';
   // Blank thinking (only whitespace) shows no bubble and no placeholder (FR-015).
   const hasThinking = message.role === 'assistant' && (message.thinking?.trim() ?? '') !== '';
@@ -33,12 +37,18 @@ export function MessageBubble({ message, onRetry }: Props) {
         />
       )}
       {!hideAnswerBody && (message.content !== '' || message.status === 'streaming') && (
-        <p className="bubble__text">
-          {message.content}
+        // A div, not a p: Markdown produces block elements. Only assistant answers are Markdown;
+        // user text stays plain (FR-016).
+        <div className="bubble__text">
+          {message.role === 'assistant' ? (
+            <MarkdownContent source={message.content} />
+          ) : (
+            message.content
+          )}
           {message.status === 'streaming' && (
             <span className="bubble__cursor" aria-hidden="true"> ▍</span>
           )}
-        </p>
+        </div>
       )}
       {message.status === 'interrupted' && !message.error && (
         <p className="bubble__note">This reply was interrupted.</p>
@@ -56,4 +66,4 @@ export function MessageBubble({ message, onRetry }: Props) {
       )}
     </article>
   );
-}
+});

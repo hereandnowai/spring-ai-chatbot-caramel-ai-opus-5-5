@@ -513,17 +513,17 @@ HTML is shown as text; links are restricted and open in a new tab; thinking stay
 exact code, links have `target="_blank"` and `rel="noopener noreferrer"`, and the DOM has zero
 `img` and `script` elements.
 
-- [ ] T047 [P] [US3] Write the formatting tests in a `describe('formatting')` block in frontend/tests/components/MarkdownContent.test.tsx (expected to FAIL until T048). Verify: `cd frontend && npx vitest run tests/components/MarkdownContent.test.tsx -t "formatting"`
+- [X] T047 [P] [US3] Write the formatting tests in a `describe('formatting')` block in frontend/tests/components/MarkdownContent.test.tsx (expected to FAIL until T048). Verify: `cd frontend && npx vitest run tests/components/MarkdownContent.test.tsx -t "formatting"`
   - Details: component `MarkdownContent({ source }: { source: string })`. Assert: `## Title` gives an
     `h2`; `1. a\n2. b` gives an `ol` with 2 `li`; `- a\n- b` gives a `ul`; a GFM table gives `th`
     and `td` and the `table` sits inside `div.markdown__table-wrap`; `` `x` `` gives inline `code`;
     a fenced block gives `pre > code`; `**b**` gives `strong`; an unclosed fence
     ("```js\nconst a = 1") renders a `pre` without throwing (FR-021).
-- [ ] T048 [US3] Create the Markdown renderer in frontend/src/components/MarkdownContent.tsx. Verify: `cd frontend && npx vitest run tests/components/MarkdownContent.test.tsx -t "formatting"`
+- [X] T048 [US3] Create the Markdown renderer in frontend/src/components/MarkdownContent.tsx. Verify: `cd frontend && npx vitest run tests/components/MarkdownContent.test.tsx -t "formatting"`
   - Details: `<div className="markdown"><ReactMarkdown remarkPlugins={[remarkGfm]} components={components}>{source}</ReactMarkdown></div>`
     with `components.table = ({ children }) => <div className="markdown__table-wrap"><table>{children}</table></div>`.
     No `rehype-raw`, no `dangerouslySetInnerHTML` (research R-11).
-- [ ] T049 [US3] Write the safety tests in a `describe('safety')` block in frontend/tests/components/MarkdownContent.test.tsx (expected to FAIL until T050; the raw-HTML cases may already pass). Verify: `cd frontend && npx vitest run tests/components/MarkdownContent.test.tsx -t "safety"`
+- [X] T049 [US3] Write the safety tests in a `describe('safety')` block in frontend/tests/components/MarkdownContent.test.tsx (expected to FAIL until T050; the raw-HTML cases may already pass). Verify: `cd frontend && npx vitest run tests/components/MarkdownContent.test.tsx -t "safety"`
   - Details (FR-018 to FR-020, SC-004, SC-009):
     1. `[docs](https://example.com/docs)` and `[mail](mailto:help@example.com)` give an `a` with that
        `href`, `target="_blank"`, and `rel="noopener noreferrer"`.
@@ -533,37 +533,37 @@ exact code, links have `target="_blank"` and `rel="noopener noreferrer"`, and th
        that `href`; `![alt](javascript:alert(1))` gives no `img`, no `a`, and visible "alt".
     4. `before <img src=x onerror=alert(1)> after` and `<script>alert(1)</script>` each give zero
        `img` and zero `script` elements, and the literal strings are in `textContent`.
-- [ ] T050 [US3] Add the safe `a` and `img` overrides in frontend/src/components/MarkdownContent.tsx. Verify: `cd frontend && npx vitest run tests/components/MarkdownContent.test.tsx`
+- [X] T050 [US3] Add the safe `a` and `img` overrides in frontend/src/components/MarkdownContent.tsx. Verify: `cd frontend && npx vitest run tests/components/MarkdownContent.test.tsx`
   - Details: helper `isAllowedHref(href?: string)`: `try { return ['http:', 'https:', 'mailto:'].includes(new URL(href ?? '').protocol); } catch { return false; }`
     (relative and empty URLs throw, so they are not allowed). `a`: allowed gives
     `<a href={href} target="_blank" rel="noopener noreferrer">{children}</a>`, otherwise
     `<span>{children}</span>`. `img`: never `<img>`; if `typeof src === 'string' && isAllowedHref(src)`
     render the same safe `<a>` with label `alt || src`, else `<span>{alt}</span>`.
-- [ ] T051 [US3] Write the Copy tests in a `describe('copy')` block in frontend/tests/components/MarkdownContent.test.tsx (expected to FAIL until T052). Verify: `cd frontend && npx vitest run tests/components/MarkdownContent.test.tsx -t "copy"`
+- [X] T051 [US3] Write the Copy tests in a `describe('copy')` block in frontend/tests/components/MarkdownContent.test.tsx (expected to FAIL until T052). Verify: `cd frontend && npx vitest run tests/components/MarkdownContent.test.tsx -t "copy"`
   - Details: use `fireEvent.click` (not `userEvent`, whose setup replaces the clipboard). Mock with
     `Object.defineProperty(navigator, 'clipboard', { configurable: true, value: { writeText: vi.fn().mockResolvedValue(undefined) } })`.
     Source "```python\nprint('hi')\nx = 1\n```": clicking the "Copy" button calls `writeText` with
     exactly `"print('hi')\nx = 1"` (no fence, no language, no trailing newline; SC-010), then the
     button reads "Copied". `writeText` rejecting gives "Copy failed". `clipboard` undefined gives
     "Copy failed". The button is a native `button` with `type="button"` (keyboard operable, FR-017).
-- [ ] T052 [US3] Add the `pre` override with a Copy button in frontend/src/components/MarkdownContent.tsx. Verify: `cd frontend && npx vitest run tests/components/MarkdownContent.test.tsx`
+- [X] T052 [US3] Add the `pre` override with a Copy button in frontend/src/components/MarkdownContent.tsx. Verify: `cd frontend && npx vitest run tests/components/MarkdownContent.test.tsx`
   - Details: a `CodeBlock` component in the same file:
     `<div className="markdown__code"><button type="button" className="markdown__copy" onClick={copy}>{label}</button><pre ref={preRef}>{children}</pre></div>`.
     `copy` reads `preRef.current?.textContent ?? ''`, removes one trailing `\n`, and calls
     `navigator.clipboard?.writeText(text)`. Success sets "Copied", rejection or a missing API sets
     "Copy failed"; reset to "Copy" after 2000 ms with a `setTimeout` cleared on unmount.
     Register it as `components.pre`.
-- [ ] T053 [P] [US3] Add Markdown composition tests in frontend/tests/components/MessageBubble.test.tsx (expected to FAIL until T054). Verify: `cd frontend && npx vitest run tests/components/MessageBubble.test.tsx`
+- [X] T053 [P] [US3] Add Markdown composition tests in frontend/tests/components/MessageBubble.test.tsx (expected to FAIL until T054). Verify: `cd frontend && npx vitest run tests/components/MessageBubble.test.tsx`
   - Details: (1) assistant content `'**bold**'` gives a `strong` inside `.bubble__text`; (2) user
     content `'**bold**'` gives no `strong` and the literal `**bold**` text (FR-016); (3) assistant
     `thinking: '**t**'` gives no `strong` inside `.thinking` (FR-009).
-- [ ] T054 [US3] Render assistant answers with `MarkdownContent` and memoize the bubble in frontend/src/components/MessageBubble.tsx. Verify: `cd frontend && npx vitest run tests/components/MessageBubble.test.tsx && npx tsc --noEmit`
+- [X] T054 [US3] Render assistant answers with `MarkdownContent` and memoize the bubble in frontend/src/components/MessageBubble.tsx. Verify: `cd frontend && npx vitest run tests/components/MessageBubble.test.tsx && npx tsc --noEmit`
   - Details: the answer wrapper becomes `<div className="bubble__text">` (Markdown produces block
     elements). Assistant: `<MarkdownContent source={message.content} />` then the streaming cursor
     span. User: plain `{message.content}` as today. Export
     `export const MessageBubble = memo(function MessageBubble(...) { ... })` (research R-11 streaming
     note). Check `frontend/src/components/MessageList.tsx` still compiles with the named export.
-- [ ] T055 [P] [US3] Add Markdown, code block, and table styles in frontend/src/styles.css. Verify: `cd frontend && npm run build`
+- [X] T055 [P] [US3] Add Markdown, code block, and table styles in frontend/src/styles.css. Verify: `cd frontend && npm run build`
   - Details: `.markdown pre`, `.markdown__table-wrap { overflow-x: auto; }` (FR-022);
     `.markdown__code { position: relative; }` with `.markdown__copy` at the top right;
     readable spacing for `h1`–`h4`, `ul`, `ol`, `table`, `th`, `td`, inline `code`; keep

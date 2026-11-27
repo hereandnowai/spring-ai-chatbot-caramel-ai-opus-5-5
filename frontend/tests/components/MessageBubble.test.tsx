@@ -108,3 +108,43 @@ describe('MessageBubble blank thinking', () => {
     expect(container.querySelector('.thinking')).toBeNull();
   });
 });
+
+describe('MessageBubble Markdown composition', () => {
+  it('renders assistant answers as Markdown inside the answer body', () => {
+    const { container } = render(
+      <MessageBubble message={assistant({ content: '**bold**', status: 'complete' })} />,
+    );
+
+    const answer = container.querySelector('.bubble__text');
+    expect(answer).not.toBeNull();
+    expect(answer!.querySelector('strong')).toHaveTextContent('bold');
+  });
+
+  it('keeps user messages as plain text (FR-016)', () => {
+    const { container } = render(
+      <MessageBubble message={{ id: 'u1', role: 'user', content: '**bold**', status: 'complete' }} />,
+    );
+
+    expect(container.querySelector('strong')).toBeNull();
+    expect(container.querySelector('.bubble__text')).toHaveTextContent('**bold**');
+  });
+
+  it('keeps thinking as plain text, not Markdown (FR-009)', () => {
+    const { container } = render(
+      <MessageBubble
+        message={assistant({
+          content: 'answer',
+          thinking: '**t**',
+          thinkingStatus: 'done',
+          thinkingStartedAt: 1000,
+          thinkingEndedAt: 2000,
+        })}
+      />,
+    );
+
+    const thinking = container.querySelector('.thinking');
+    expect(thinking).not.toBeNull();
+    expect(thinking!.querySelector('strong')).toBeNull();
+    expect(thinking!.textContent).toContain('**t**');
+  });
+});
