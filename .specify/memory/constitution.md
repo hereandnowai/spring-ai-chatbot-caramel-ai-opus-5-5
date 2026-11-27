@@ -1,58 +1,44 @@
 <!--
 SYNC IMPACT REPORT (temporary scratch for human review; remove before committing)
 
-Version change: 1.0.0 → 2.0.0
-Bump rationale: MAJOR. Principle I redefines MVP scope: user authentication and accounts move
-from "MUST NOT be built" to in scope, reversing the prior exclusion. Principle V changes the
-chat API contract in a backward-incompatible way: POST /api/chat and
-DELETE /api/chat/{conversationId} now return 401 to unauthenticated callers, and chat memory is
-keyed by user as well as conversationId.
-Alternative: MINOR, if maintainers treat this as additive scope expansion. Confirm before merge.
+Version change: 2.0.0 → 2.1.0
+Bump rationale: MINOR. Feature 003 "thinking and answer bubbles" adds new, materially expanded
+guidance on streaming the model's reasoning ("thinking") as a separate SSE event, rendering it in
+its own bubble, keeping it out of chat memory, and gating it by configuration. No principle or
+rule is removed or redefined. With `support.reply.thinking.enabled=false`, the chat behaves
+exactly as under 2.0.0. The new `thinking` event is additive to the SSE contract.
 
 Principle changes:
-  - I. Scope Discipline → modified (redefined). Auth moved from excluded to
-    in scope (002-prd-user-auth.md section 5). Out-of-scope list extended with the 002 non-goals.
-  - II. Secrets Stay in the Backend → modified. Generalized from the API key to all secrets
-    (session signing key, SMTP credentials). Passwords, session IDs, and reset tokens added to
-    the no-leak rule.
-  - III. Grounded Support Persona → unchanged.
-  - IV. Resilient, Streamed Provider Calls → modified. Added: authentication does not depend on
-    provider availability; expired sessions keep the unsent draft.
-  - V. Layered, Configuration-Driven Design → modified. Memory keyed by user and conversationId;
-    contract requires authentication; auth is a separate layer; process-local rule scoped to
-    chat memory and ownership bindings.
-  - VI. Authenticated Access and Account Security → added.
+  - I. Scope Discipline → unchanged.
+  - II. Secrets Stay in the Backend → unchanged.
+  - III. Grounded Support Persona → modified. Added: thinking is shown to customers, so the same
+    guardrails apply to it; the system prompt MUST NOT contain anything unsafe to show.
+  - IV. Resilient, Streamed Provider Calls → modified. Added: thinking MAY be requested; it is
+    streamed only as a `thinking` SSE event and never mixed into `token` events; the UI renders it
+    in a separate, visually distinct, collapsible bubble above the answer with an accessible
+    toggle and no screen-reader announcement while streaming; thinking is never written to chat
+    memory or resent to the model; `support.reply.thinking.enabled` (default true) gates it; the
+    ~2 s first-token target applies to the first visible output (thinking or answer).
+  - V. Layered, Configuration-Driven Design → modified. The SSE contract now includes the
+    `thinking` event; 001-prd.md Section 8 and the SSE contract file MUST be updated before
+    implementation.
+  - VI. Authenticated Access and Account Security → unchanged.
 
-Section changes:
-  - Technology and Configuration Constraints → modified. Durable store for accounts; process-local
-    rule now names its one exception (accounts).
-  - Development Workflow and Quality Gates → modified. Rate-limit gate covers auth endpoints;
-    open-registration abuse mitigation gate added.
-  - Governance → modified. Source-of-truth references corrected to 001-prd.md and
-    002-prd-user-auth.md.
+Section changes: none. Added sections: none. Removed sections: none. Renamed principles: none.
 
-Renamed principles: none. Removed sections: none.
-Reference correction (PATCH-level): "prd.md" changed to "001-prd.md", the file that exists on disk.
+Follow-up required (outside this command's write scope; not edited here):
+  - 001-prd.md Section 8 (API (Draft)): document the `thinking` SSE event alongside `token`, and
+    note that it is gated by `support.reply.thinking.enabled`. Required before implementation
+    (Principle V).
+  - specs/001-tech-support-chat/contracts/sse-events.md: add the `thinking` event (payload shape,
+    ordering relative to `token`/terminal events, absence when the flag is off). Required before
+    implementation (Principle V).
+  - CLAUDE.md architecture notes: mention the `thinking` SSE event, the separate thinking bubble,
+    that thinking is excluded from chat memory, and the `support.reply.thinking.enabled` flag.
 
-Follow-up required (outside this command's write scope; the constitution now conflicts with these):
-  - CLAUDE.md line 61 still lists "user auth or accounts" as out of scope. Governance says
-    CLAUDE.md MUST NOT contradict this constitution, so it must be updated.
-  - 001-prd.md section 4 still lists "User authentication / accounts" as out of scope. 002
-    declares that it extends 001. Consider annotating 001 to point to 002.
-
-Deferred items (open in 002-prd-user-auth.md section 13; intentionally not decided here):
-  - TODO(USER_STORE): durable store technology (002 default: embedded DB for dev, Postgres for
-    prod). Must be recorded in 002 before implementation (Principle VI).
-  - Session mechanism: server-side cookie (002 default) vs. stateless JWT. Principle VI requires
-    only an HttpOnly cookie transport.
-  - Session lifetime: 8h idle / 7d absolute is pending confirmation. Not pinned here.
-  - Conversation ownership on restart: this version assumes ownership bindings are process-local
-    (002 default). Confirm.
-  - Open registration policy, email verification, password reset in MVP, anonymous trial,
-    bot sign-up mitigation, and social login readiness are unresolved. Not pinned here.
-
-Ratification date assumption: 2026-11-14, the date of first adoption. Confirm if an earlier
-adoption date applies.
+Carried-over items from 2.0.0 (still open, unchanged by this amendment):
+  - TODO(USER_STORE) and the other deferred auth decisions listed in 002-prd-user-auth.md
+    Section 13.
 -->
 
 # Caramel AI Tech Support Chat Assistant Constitution
@@ -112,15 +98,23 @@ usage, model selection, errors, rate limits, latency, billing questions, and int
   Caramel AI documentation or the support channel they already use.
 - Persona, scope, and guardrail rules MUST live in the backend system prompt. The UI MUST NOT
   alter them.
+- The model's reasoning ("thinking") is shown to customers (Principle IV). The same guardrails
+  apply to thinking as to the answer: it MUST NOT invent account-specific data, pricing, quotas,
+  SLAs, or policies, and it MUST stay within the support scope.
+- Because thinking may restate or reason about the system prompt, the system prompt MUST NOT
+  contain anything that would be unsafe to show a customer, such as secrets, internal-only
+  notes, or confidential policy.
 
 **Rationale**: A general-purpose LLM fabricates confident answers about pricing and account facts
 unless explicit guardrails forbid it. Fabricated billing information damages customer trust.
+Visible thinking is customer-facing output, so it needs the same protection as the answer.
 
 ### IV. Resilient, Streamed Provider Calls
 
 - Assistant replies MUST be streamed from the backend to the client over Server-Sent Events (SSE)
   and rendered token by token.
-- The first token SHOULD be visible within approximately 2 seconds under normal conditions.
+- The first token SHOULD be visible within approximately 2 seconds under normal conditions. This
+  target applies to the first visible output, whether it is thinking or answer.
 - Every call to the model provider MUST have an explicit timeout set in configuration.
 - Provider failures (unavailable service, timeout, rate limit) MUST be mapped to friendly,
   non-technical messages. Raw provider errors MUST NOT reach the user.
@@ -129,10 +123,22 @@ unless explicit guardrails forbid it. Fabricated billing information damages cus
   working when the provider is unavailable.
 - When a session expires during a chat, the UI MUST keep the unsent draft, ask the user to sign in
   again, and let the user resend the message after signing in.
+- The backend MAY request the model's reasoning ("thinking"). Thinking MUST be streamed as its own
+  SSE event type named `thinking`, and MUST NEVER be mixed into `token` (answer) events.
+- The UI MUST render thinking in a separate bubble above the answer bubble. The thinking bubble
+  MUST be visually distinct from the answer, MUST be collapsible with an accessible toggle, and
+  MUST NOT be announced by screen readers while it streams.
+- Thinking MUST NOT be written to chat memory and MUST NOT be sent back to the model on later
+  turns. Only the user's message and the final answer text are remembered.
+- Thinking MUST be controlled by configuration (`support.reply.thinking.enabled`, default `true`).
+  With it set to `false`, no `thinking` events are sent and the chat MUST behave exactly as it
+  did before thinking was introduced.
 
 **Rationale**: Streaming is the main mechanism for perceived latency. Explicit timeouts prevent
 hung sessions and unbounded waits. Auth that depends on the provider would lock users out during
-provider outages.
+provider outages. A separate `thinking` event keeps the answer text clean for display and memory,
+and keeping thinking out of memory bounds prompt growth and stops reasoning from compounding
+across turns.
 
 ### V. Layered, Configuration-Driven Design
 
@@ -153,6 +159,10 @@ provider outages.
   Section 9. `POST /api/chat` with body `{ conversationId, message }` returns an SSE stream.
   `DELETE /api/chat/{conversationId}` clears that conversation's memory. Both require an
   authenticated session. Any change to the contract MUST update the PRD first.
+- The SSE contract includes a `thinking` event in addition to the answer `token` events
+  (Principle IV). `001-prd.md` Section 8 and
+  `specs/001-tech-support-chat/contracts/sse-events.md` MUST be updated to describe it before it
+  is implemented, as the contract rule above requires.
 
 **Rationale**: Separating layers keeps the persona, the model choice, and the auth mechanism
 independently changeable. Externalized configuration lets the model be swapped without code
@@ -247,4 +257,4 @@ I through VI and with the Technology and Quality Gates sections. Each violation 
 waived in the pull request with a recorded reason. Any complexity beyond the PRDs MUST be justified
 in writing.
 
-**Version**: 2.0.0 | **Ratified**: 2026-11-14 | **Last Amended**: 2026-11-21
+**Version**: 2.1.0 | **Ratified**: 2026-11-14 | **Last Amended**: 2026-11-28
