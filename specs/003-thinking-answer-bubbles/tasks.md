@@ -472,11 +472,11 @@ bubble or placeholder appears and the chat behaves as in 001.
 events and the UI shows no thinking bubble. With thinking on and only whitespace thinking, no
 bubble appears.
 
-- [ ] T041 [US2] Add request-option tests in backend/src/test/java/ai/caramel/support/chat/NativeThoughtClassifierTest.java (expected to FAIL until T042). Verify: `cd backend && mvn -q -B test -Dtest=NativeThoughtClassifierTest`
+- [X] T041 [US2] Add request-option tests in backend/src/test/java/ai/caramel/support/chat/NativeThoughtClassifierTest.java (expected to FAIL until T042). Verify: `cd backend && mvn -q -B test -Dtest=NativeThoughtClassifierTest`
   - Details: `requestOptions(false)` is not null and `.build()` is a `GoogleGenAiChatOptions` with
     `getIncludeThoughts() == Boolean.FALSE`; `requestOptions(true)` is `null` (R-8).
-- [ ] T042 [US2] Return `GoogleGenAiChatOptions.builder().includeThoughts(false)` from `requestOptions(false)` in backend/src/main/java/ai/caramel/support/chat/NativeThoughtClassifier.java. Verify: `cd backend && mvn -q -B test -Dtest=NativeThoughtClassifierTest`
-- [ ] T043 [US2] Add the disabled-switch tests in backend/src/test/java/ai/caramel/support/chat/ChatServiceThinkingTest.java (expected to FAIL until T044). Verify: `cd backend && mvn -q -B test -Dtest=ChatServiceThinkingTest`
+- [X] T042 [US2] Return `GoogleGenAiChatOptions.builder().includeThoughts(false)` from `requestOptions(false)` in backend/src/main/java/ai/caramel/support/chat/NativeThoughtClassifier.java. Verify: `cd backend && mvn -q -B test -Dtest=NativeThoughtClassifierTest`
+- [X] T043 [US2] Add the disabled-switch tests in backend/src/test/java/ai/caramel/support/chat/ChatServiceThinkingTest.java (expected to FAIL until T044). Verify: `cd backend && mvn -q -B test -Dtest=ChatServiceThinkingTest`
   - Details: use `newService(TestSettings.withThinking(false, ThinkingMode.NATIVE), new NativeThoughtClassifier())`.
     1. `disabledThinkingEmitsNoThinkingEvents`: model returns `thought("t")`, `answer("a")`,
        `thought("t2")`; events are exactly `Token("a")`, `Done` (Gemma ignores `includeThoughts=false`,
@@ -487,16 +487,16 @@ bubble appears.
        `StepVerifier.withVirtualTime(() -> service.stream(...))` and the model stubbed with
        `thenAnswer(inv -> Flux.concat(Flux.just(thought("t")), Flux.never()))`,
        `thenAwait(Duration.ofSeconds(31))` gives one `Failed` with code `TIMEOUT` (R-7).
-- [ ] T044 [US2] Apply the classifier's request options and drop thinking when disabled in backend/src/main/java/ai/caramel/support/chat/ChatService.java. Verify: `cd backend && mvn -q -B test -Dtest='ChatServiceThinkingTest,ChatServiceStreamTest,ChatServiceFailureTest'`
+- [X] T044 [US2] Apply the classifier's request options and drop thinking when disabled in backend/src/main/java/ai/caramel/support/chat/ChatService.java. Verify: `cd backend && mvn -q -B test -Dtest='ChatServiceThinkingTest,ChatServiceStreamTest,ChatServiceFailureTest'`
   - Details: store `boolean thinkingEnabled = properties.reply().thinking().enabled()`. Before
     `.stream()`: `ChatOptions.Builder<?> opts = classifier.requestOptions(thinkingEnabled); if (opts != null) spec = spec.options(opts);`.
     Directly after `classifier.classify(...)` and before `doOnNext` and the timeouts:
     `.filter(e -> thinkingEnabled || !(e instanceof ChatEvent.Thinking))` (FR-005, R-4, R-7).
-- [ ] T045 [P] [US2] Add blank-thinking tests in frontend/tests/components/MessageBubble.test.tsx (expected to FAIL until T046). Verify: `cd frontend && npx vitest run tests/components/MessageBubble.test.tsx`
+- [X] T045 [P] [US2] Add blank-thinking tests in frontend/tests/components/MessageBubble.test.tsx (expected to FAIL until T046). Verify: `cd frontend && npx vitest run tests/components/MessageBubble.test.tsx`
   - Details: (1) `thinking: '  \n '`, `thinkingStatus: 'streaming'`, status `streaming`, content `''`:
     no `.thinking` element, and `.bubble__text` (the pending indicator) is shown (FR-015, US2-3);
     (2) the same with status `complete` and content `'answer'`: no `.thinking` element.
-- [ ] T046 [US2] Show the thinking bubble only for non-blank thinking in frontend/src/components/MessageBubble.tsx. Verify: `cd frontend && npx vitest run tests/components/MessageBubble.test.tsx`
+- [X] T046 [US2] Show the thinking bubble only for non-blank thinking in frontend/src/components/MessageBubble.tsx. Verify: `cd frontend && npx vitest run tests/components/MessageBubble.test.tsx`
   - Details: `const hasThinking = message.role === 'assistant' && (message.thinking?.trim() ?? '') !== '';`
 
 Checkpoint: cd backend && mvn -q -B test && cd ../frontend && npm test

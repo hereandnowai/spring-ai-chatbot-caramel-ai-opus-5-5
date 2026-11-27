@@ -7,6 +7,7 @@ import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -20,6 +21,10 @@ import reactor.core.publisher.Mono;
  * or {@link ChatEvent.Token} (research R-2, R-8). Conversation memory is read and written here,
  * not by an advisor, so that it only ever holds the customer's message and the answer text
  * (spec FR-004, research R-3).
+ *
+ * <p>When {@code support.reply.thinking.enabled=false}, the request asks the model for no thoughts
+ * and every {@link ChatEvent.Thinking} is dropped, so no thinking reaches the client (spec FR-005,
+ * research R-4).
  */
 @Service
 public class ChatService {
@@ -30,6 +35,7 @@ public class ChatService {
     private final ConversationRegistry conversations;
     private final ReplyPartClassifier classifier;
     private final SupportProperties.Reply replyLimits;
+    private final boolean thinkingEnabled;
 
     public ChatService(
             ChatClient chatClient,
@@ -44,6 +50,7 @@ public class ChatService {
         this.conversations = conversations;
         this.classifier = classifier;
         this.replyLimits = properties.reply();
+        this.thinkingEnabled = properties.reply().thinking().enabled();
     }
 
     /**
@@ -66,7 +73,14 @@ public class ChatService {
                     List<Message> history = chatMemory.get(conversationId);
                     StringBuilder answer = new StringBuilder();
                     var spec = chatClient.prompt().messages(history).user(message);
+                    ChatOptions.Builder<?> options = classifier.requestOptions(thinkingEnabled);
+                    if (options != null) {
+                        spec = spec.options(options);
+                    }
                     Flux<ChatEvent> events = classifier.classify(spec.stream().chatResponse())
+                            // Disabled thinking is dropped before the timeouts, so a dropped
+                            // thought cannot satisfy the first-output limit (research R-4, R-7).
+                            .filter(event -> thinkingEnabled || !(event instanceof ChatEvent.Thinking))
                             .doOnNext(event -> {
                                 if (event instanceof ChatEvent.Token token) {
                                     answer.append(token.text());

@@ -15,7 +15,8 @@ const LABELS: Record<ChatMessage['role'], string> = {
 
 export function MessageBubble({ message, onRetry }: Props) {
   const isStopped = message.status === 'failed' || message.status === 'interrupted';
-  const hasThinking = message.role === 'assistant' && Boolean(message.thinking);
+  // Blank thinking (only whitespace) shows no bubble and no placeholder (FR-015).
+  const hasThinking = message.role === 'assistant' && (message.thinking?.trim() ?? '') !== '';
   // While only thinking streams, the thinking bubble is the one streaming indicator
   // (spec clarification 1), so the empty answer body is not shown yet.
   const hideAnswerBody = message.status === 'streaming' && message.content === '' && hasThinking;

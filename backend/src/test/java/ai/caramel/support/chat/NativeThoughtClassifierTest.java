@@ -2,10 +2,14 @@ package ai.caramel.support.chat;
 
 import java.util.List;
 import java.util.Map;
+import static org.assertj.core.api.Assertions.assertThat;
+
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.ChatOptions;
+import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
 import reactor.core.publisher.Flux;
 import reactor.test.StepVerifier;
 
@@ -50,6 +54,21 @@ class NativeThoughtClassifierTest {
     void responseWithNoResultsGivesNothing() {
         StepVerifier.create(classifier.classify(Flux.just(new ChatResponse(List.of()))))
                 .verifyComplete();
+    }
+
+    @Test
+    void disabledThinkingAsksForNoThoughts() {
+        ChatOptions.Builder<?> options = classifier.requestOptions(false);
+
+        assertThat(options).isNotNull();
+        ChatOptions built = options.build();
+        assertThat(built).isInstanceOf(GoogleGenAiChatOptions.class);
+        assertThat(((GoogleGenAiChatOptions) built).getIncludeThoughts()).isEqualTo(Boolean.FALSE);
+    }
+
+    @Test
+    void enabledThinkingAddsNoRequestOptions() {
+        assertThat(classifier.requestOptions(true)).isNull();
     }
 
     private static ChatResponse answer(String text) {

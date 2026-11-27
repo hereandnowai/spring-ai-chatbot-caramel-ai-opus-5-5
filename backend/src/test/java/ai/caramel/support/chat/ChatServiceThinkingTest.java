@@ -10,6 +10,7 @@ import static org.mockito.Mockito.when;
 import ai.caramel.support.TestSettings;
 import ai.caramel.support.config.SupportProperties;
 import java.time.Clock;
+import java.time.Duration;
 import java.util.List;
 import java.util.Map;
 import java.util.UUID;
@@ -140,6 +141,51 @@ class ChatServiceThinkingTest {
                 .toList();
         assertThat(second).containsExactly("SYSTEM", "q1", "a1", "q2");
         assertThat(second).noneMatch(t -> t.contains("T1"));
+    }
+
+    @Test
+    void disabledThinkingEmitsNoThinkingEvents() {
+        // Research R-1 finding 3: Gemma returns thought parts even with includeThoughts=false.
+        ChatService disabled = newService(
+                TestSettings.withThinking(false, SupportProperties.ThinkingMode.NATIVE), new NativeThoughtClassifier());
+        when(chatModel.stream(any(Prompt.class))).thenReturn(
+                Flux.just(thought("t"), answer("a"), thought("t2")));
+
+        StepVerifier.create(disabled.stream(conversation, "q"))
+                .expectNext(new ChatEvent.Token("a"))
+                .expectNext(new ChatEvent.Done())
+                .verifyComplete();
+    }
+
+    @Test
+    void disabledThinkingAsksTheModelForNoThoughts() {
+        ChatService disabled = newService(
+                TestSettings.withThinking(false, SupportProperties.ThinkingMode.NATIVE), new NativeThoughtClassifier());
+        when(chatModel.stream(any(Prompt.class))).thenReturn(Flux.just(answer("a")));
+
+        disabled.stream(conversation, "q").blockLast();
+
+        ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel).stream(prompt.capture());
+        assertThat(prompt.getValue().getOptions()).isInstanceOf(GoogleGenAiChatOptions.class);
+        assertThat(((GoogleGenAiChatOptions) prompt.getValue().getOptions()).getIncludeThoughts()).isFalse();
+    }
+
+    @Test
+    void droppedThoughtDoesNotSatisfyTheFirstOutputLimit() {
+        // Research R-7: a thought dropped because thinking is disabled is not visible output, so
+        // the first-output limit (30 s) still fires.
+        ChatService disabled = newService(
+                TestSettings.withThinking(false, SupportProperties.ThinkingMode.NATIVE), new NativeThoughtClassifier());
+        when(chatModel.stream(any(Prompt.class))).thenAnswer(
+                invocation -> Flux.concat(Flux.just(thought("t")), Flux.<ChatResponse>never()));
+
+        StepVerifier.withVirtualTime(() -> disabled.stream(conversation, "q"))
+                .expectSubscription()
+                .thenAwait(Duration.ofSeconds(31))
+                .assertNext(event -> assertThat(((ChatEvent.Failed) event).failure().code())
+                        .isEqualTo(ChatErrorCode.TIMEOUT))
+                .verifyComplete();
     }
 
     private ChatService newService(SupportProperties props, ReplyPartClassifier classifier) {

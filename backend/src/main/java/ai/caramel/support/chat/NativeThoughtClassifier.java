@@ -5,6 +5,7 @@ import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
 import org.springframework.ai.chat.prompt.ChatOptions;
+import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
 import reactor.core.publisher.Flux;
 
 /**
@@ -40,8 +41,14 @@ public final class NativeThoughtClassifier implements ReplyPartClassifier {
                 });
     }
 
+    /**
+     * With thinking enabled, the configured model defaults already ask for thoughts, so no
+     * per-request options are needed. With thinking disabled, the request asks the model for no
+     * thoughts (research R-4, R-8). Gemma may still return thought parts, so {@code ChatService}
+     * also drops them.
+     */
     @Override
     public ChatOptions.Builder<?> requestOptions(boolean thinkingEnabled) {
-        return null;
+        return thinkingEnabled ? null : GoogleGenAiChatOptions.builder().includeThoughts(false);
     }
 }

@@ -73,3 +73,38 @@ describe('MessageBubble thinking composition', () => {
     expect(container.querySelector('.thinking')).toBeNull();
   });
 });
+
+describe('MessageBubble blank thinking', () => {
+  it('shows no thinking bubble and keeps the pending indicator while only blank thinking streams', () => {
+    const { container } = render(
+      <MessageBubble
+        message={assistant({
+          status: 'streaming',
+          content: '',
+          thinking: '  \n ',
+          thinkingStatus: 'streaming',
+          thinkingStartedAt: 1000,
+        })}
+      />,
+    );
+
+    expect(container.querySelector('.thinking')).toBeNull();
+    expect(container.querySelector('.bubble__text')).not.toBeNull();
+  });
+
+  it('shows no thinking bubble for blank thinking on a completed answer', () => {
+    const { container } = render(
+      <MessageBubble
+        message={assistant({
+          status: 'complete',
+          content: 'answer',
+          thinking: '  \n ',
+          thinkingStatus: 'streaming',
+          thinkingStartedAt: 1000,
+        })}
+      />,
+    );
+
+    expect(container.querySelector('.thinking')).toBeNull();
+  });
+});
