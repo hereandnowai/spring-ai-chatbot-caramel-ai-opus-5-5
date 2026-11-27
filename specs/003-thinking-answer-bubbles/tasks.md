@@ -69,12 +69,12 @@ US2 P1, US3 P2, US4 P2), then Polish.
 **Purpose**: confirm where you are, add the Markdown dependencies, and add the thinking
 configuration properties.
 
-- [ ] T001 Confirm the current git branch and a clean or known working tree, without changing anything, in the repository root (no file changes). Verify: `git branch --show-current && git status --short`
+- [X] T001 Confirm the current git branch and a clean or known working tree, without changing anything, in the repository root (no file changes). Verify: `git branch --show-current && git status --short`
   - Details: any branch name is acceptable (the harness manages branches; the spec names
     `003-thinking-answer-bubbles` but no branch was created). Do not create or switch branches.
-- [ ] T002 [P] Add `react-markdown@^10.1.0` and `remark-gfm@^4.0.1` as runtime dependencies in frontend/package.json by running `cd frontend && npm install react-markdown@^10.1.0 remark-gfm@^4.0.1`. Verify: `cd frontend && npm ls react-markdown remark-gfm`
+- [X] T002 [P] Add `react-markdown@^10.1.0` and `remark-gfm@^4.0.1` as runtime dependencies in frontend/package.json by running `cd frontend && npm install react-markdown@^10.1.0 remark-gfm@^4.0.1`. Verify: `cd frontend && npm ls react-markdown remark-gfm`
   - Details: do not add `rehype-raw` or any other HTML plugin (research R-11, FR-019).
-- [ ] T003 [P] Write the property-binding test in backend/src/test/java/ai/caramel/support/config/ThinkingPropertiesTest.java (expected to FAIL to compile until T004). Verify: `cd backend && mvn -q -B test -Dtest=ThinkingPropertiesTest`
+- [X] T003 [P] Write the property-binding test in backend/src/test/java/ai/caramel/support/config/ThinkingPropertiesTest.java (expected to FAIL to compile until T004). Verify: `cd backend && mvn -q -B test -Dtest=ThinkingPropertiesTest`
   - Details: bind with
     `new Binder(new MapConfigurationPropertySource(map)).bindOrCreate("support", SupportProperties.class)`.
     Three tests:
@@ -85,7 +85,7 @@ configuration properties.
     3. `unknownModeFailsToBind`: `support.reply.thinking.mode=bogus` throws
        `org.springframework.boot.context.properties.bind.BindException` ("An unknown value fails
        startup", data-model.md).
-- [ ] T004 Add the thinking settings to `SupportProperties.Reply` in backend/src/main/java/ai/caramel/support/config/SupportProperties.java. Verify: `cd backend && mvn -q -B -DskipTests compile`
+- [X] T004 Add the thinking settings to `SupportProperties.Reply` in backend/src/main/java/ai/caramel/support/config/SupportProperties.java. Verify: `cd backend && mvn -q -B -DskipTests compile`
   - Details: exact shape:
     ```java
     public record Reply(
@@ -102,12 +102,12 @@ configuration properties.
     ```
     Rules from data-model.md: `support.reply.thinking.enabled` "boolean, default `true`";
     `support.reply.thinking.mode` "enum `native` / `tags`, default `native`. An unknown value fails startup."
-- [ ] T005 Update the test settings builder for the new `Reply` constructor in backend/src/test/java/ai/caramel/support/TestSettings.java. Verify: `cd backend && mvn -q -B test -Dtest=ThinkingPropertiesTest`
+- [X] T005 Update the test settings builder for the new `Reply` constructor in backend/src/test/java/ai/caramel/support/TestSettings.java. Verify: `cd backend && mvn -q -B test -Dtest=ThinkingPropertiesTest`
   - Details: `withReplyLimits(firstToken, deadline)` passes
     `new SupportProperties.Thinking(true, SupportProperties.ThinkingMode.NATIVE)`. Add
     `public static SupportProperties withThinking(boolean enabled, SupportProperties.ThinkingMode mode)`
     that uses 30 s and 60 s deadlines. Keep `defaults()` unchanged in meaning.
-- [ ] T006 Set the model and thinking properties in backend/src/main/resources/application.properties. Verify: `cd backend && mvn -q -B test -Dtest='ThinkingPropertiesTest,MemoryWindowTest' && grep -n "include-thoughts\|max-output-tokens\|support.reply.thinking" src/main/resources/application.properties`
+- [X] T006 Set the model and thinking properties in backend/src/main/resources/application.properties. Verify: `cd backend && mvn -q -B test -Dtest='ThinkingPropertiesTest,MemoryWindowTest' && grep -n "include-thoughts\|max-output-tokens\|support.reply.thinking" src/main/resources/application.properties`
   - Details (research R-5): change `spring.ai.google.genai.chat.max-output-tokens=1024` to `2048`; add
     `spring.ai.google.genai.chat.include-thoughts=true`, `support.reply.thinking.enabled=true`, and
     `support.reply.thinking.mode=native` (T007 may change the last line). Do not add

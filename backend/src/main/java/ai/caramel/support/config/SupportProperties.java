@@ -27,7 +27,15 @@ public record SupportProperties(
     /** Deadlines for one streamed reply (spec FR-015, research R-5). */
     public record Reply(
             @NotNull @DefaultValue("30s") Duration firstTokenTimeout,
-            @NotNull @DefaultValue("60s") Duration deadline) {}
+            @NotNull @DefaultValue("60s") Duration deadline,
+            @Valid @DefaultValue Thinking thinking) {}
+
+    /** Thinking switch and route (spec FR-005, research R-4, R-8). */
+    public record Thinking(
+            @DefaultValue("true") boolean enabled,
+            @NotNull @DefaultValue("native") ThinkingMode mode) {}
+
+    public enum ThinkingMode { NATIVE, TAGS }
 
     /** Conversation memory bounds (research R-10, R-16). */
     public record Memory(
