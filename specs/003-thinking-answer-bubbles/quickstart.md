@@ -31,8 +31,10 @@ cd frontend && npm test
 ```
 
 **Expected**: all green. The new classes listed in [plan.md](plan.md#test-plan) run, including
-`ChatServiceThinkingTest`, `ThinkingTagSplitterTest`, the thinking case in `ChatControllerStreamTest`,
-`useChat.thinking.test.tsx`, `ThinkingBubble.test.tsx`, and `MarkdownContent.test.tsx`. Existing
+`ChatServiceThinkingTest`, `NativeThoughtClassifierTest`, `ThinkingPropertiesTest`, the thinking case
+in `ChatControllerStreamTest`, `useChat.thinking.test.tsx`, `ThinkingBubble.test.tsx`, and
+`MarkdownContent.test.tsx`. `ThinkingTagSplitterTest` and `TaggedThinkingClassifierTest` exist only for
+the `tags` fallback, which was not built because T007 chose `mode=native` (tasks T017 to T020 skipped). Existing
 001 tests pass, changed only where answers are now formatted (SC-003).
 
 ## 3. Live spike still holds (research R-1)
@@ -59,7 +61,9 @@ curl -N -s -X POST http://localhost:8082/api/chat \
 
 **Expected**:
 - One or more `event: thinking` frames whose `data:` is a quoted JSON string, then `event: token`
-  frames, then exactly one `event: done`.
+  frames, then exactly one `event: done`. The server writes these with no space after the colon
+  (`event:thinking`), which the SSE format allows (see the base contract), so count frames with
+  `grep -c '^event: \?thinking$'`.
 - No `thinking` frame after `done`.
 - The token text, joined together, reads as an answer with no reasoning in it.
 

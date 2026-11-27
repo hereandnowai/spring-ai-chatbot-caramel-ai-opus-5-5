@@ -18,6 +18,10 @@ error        = "event: error\n"    "data: " error-object "\n\n"
 error-object = { "code": ChatErrorCode, "message": string }
 ```
 
+The space after each field colon (`event: `, `data: `) is optional, as the SSE specification allows.
+The server's Spring SSE encoder writes no space (`event:thinking`, `event:token`, `data:"Hello"`),
+and clients MUST accept both forms. When counting frames by hand, match `^event: \?<name>$`.
+
 Exactly one terminal event (`done` or `error`) ends every stream. After a terminal event the server
 closes the connection. A stream that ends without a terminal event (a dropped connection) MUST be
 treated by the client as an interruption.

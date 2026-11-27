@@ -22,6 +22,9 @@ error        = "event: error\n"    "data: " error-object "\n\n"
 error-object = { "code": ChatErrorCode, "message": string }
 ```
 
+The space after each field colon is optional (SSE specification). The server writes `event:thinking`
+with no space, and clients accept both forms (see the base contract).
+
 ## `thinking`
 
 - `data` is a **JSON string**, encoded exactly like `token`, for example `"Checking whether 429 is a quota or a burst limit.\n"`.
