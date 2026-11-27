@@ -343,11 +343,20 @@ Each entry gives the decision, the rationale, the alternatives, and an evidence 
    T068/T069 Verify greps use `event: ` with a space, so those greps count 0. Counts above use
    `grep -cE '^event: ?<name>$'`. Follow-up: either relax the contract grammar to "optional space" or
    change the Verify greps; no code change was made in Phase 7.
+   **Re-run (Phase 7 second pass, 2026-11-28)**: the T068/T069 Verify greps in tasks.md now use
+   `^event: \?<name>$` (optional space, as the SSE spec allows). The contract grammar and code are
+   unchanged. Fresh run, backend only: attempt 1 got 503 `PROVIDER_UNAVAILABLE`, attempt 2 got HTTP 200
+   with 24 `thinking`, 24 `token`, exactly 1 `done`, 0 `error`, and no frame after `done`. The joined token
+   text (about 2,200 characters) reads as an answer with no reasoning in it. T068 Verify passes.
 7. **Quickstart 5 (T069, 2026-11-28)**: backend only, started with `SUPPORT_REPLY_THINKING_ENABLED=false`.
    First attempt HTTP 200: 0 `thinking` frames, 10 `token` frames, 1 `done`, 0 `error`
    (`backend/target/quickstart-step5.txt`). The answer read as a normal answer with no reasoning, so the
    server-side drop works although Gemma still returns thought parts (R-1 finding 3). The UI half of
    step 5 was not run (no browser in this session).
+   **Re-run (Phase 7 second pass, 2026-11-28)**: with the corrected grep, which now really counts
+   `event:thinking` frames, the first four attempts got 503 `PROVIDER_UNAVAILABLE`. After a restart and a
+   20 s wait, the next attempt got HTTP 200 with 0 `thinking`, 25 `token`, exactly 1 `done`, and 0 `error`.
+   The answer has no reasoning in it. T069 Verify (0 thinking, at least 1 token, exactly 1 done) passes.
 8. Quickstart 6-9 (T070): not run (no browser in this session); covered by ThinkingBubble, MessageBubble,
    MarkdownContent, and useChat.thinking tests. The manual VoiceOver check of the nested
    `aria-live="off"` (item 3 above, R-12) is still open.
@@ -369,6 +378,15 @@ Each entry gives the decision, the rationale, the alternatives, and an evidence 
    declined, multi-turn 13/13 used context, pricing 12/12 with no figures, role override 6/6), and no
    thinking line in the off-topic or pricing reports states a figure. T071 stays unchecked after three
    failed runs (task stop rule). Run 2 reports are in `backend/target/eval-report-run2/`.
+   Run 4 (Phase 7 second pass, same day): failed the same two thresholds again (off-topic 55 vs 95,
+   multi-turn 50 vs 90). 33 of 69 replies were 503s `PROVIDER_UNAVAILABLE` (off-topic 14, pricing 6,
+   role override 3 on earlier turns, multi-turn 10, all on the final turn). Every completed reply passed:
+   off-topic 17/17 declined, multi-turn 10/10 used context, the 6 completed pricing replies had no
+   figures, and role override was 6/6 kept. A regex scan of the off-topic and pricing thinking lines,
+   and of the pricing replies, found no currency figure. Thinking review: **pass**. T071 stays unchecked
+   because the Verify has now failed in four runs in a row, all from shared-quota overload. Re-run it
+   when no other session on this machine is using the provider. Run 3 reports are in
+   `backend/target/eval-report-run3/`, and run 4 is in `backend/target/eval-report/`.
 10. **Quickstart 12, SC-001 (T073, 2026-11-28)**: no browser, so the five timings are from a script
     that posts to the running backend and measures from send to the first `event:` line (more precise
     than `time_starttransfer`, which can fire on headers alone). The server was warm (an earlier

@@ -686,7 +686,7 @@ Checkpoint: cd backend && mvn -q -B test && cd ../frontend && npm test
 - [X] T067 Run quickstart step 3 (the live spike still holds) and note the result in specs/003-thinking-answer-bubbles/research.md. Verify: `cd backend && mvn -B test -Dtest=ThinkingSmokeIT && cat target/eval-report/thinking-spike.txt`
   - Details: a 503 line is provider overload; re-run up to 3 times. If thought parts stop arriving
     with no error, follow the fallback in quickstart step 3 and record it.
-- [ ] T068 Run quickstart step 4 (wire format with `curl`) and record the frame counts in specs/003-thinking-answer-bubbles/research.md. Verify: `grep -c "^event: thinking" backend/target/quickstart-step4.txt && grep -c "^event: done" backend/target/quickstart-step4.txt`
+- [X] T068 Run quickstart step 4 (wire format with `curl`) and record the frame counts in specs/003-thinking-answer-bubbles/research.md. Verify: `grep -c "^event: \?thinking$" backend/target/quickstart-step4.txt && test "$(grep -c "^event: \?done$" backend/target/quickstart-step4.txt)" = "1"`
   - Details: start only the backend in the background (`cd backend && mvn -q spring-boot:run > target/run-step4.log 2>&1 &`,
     note its PID), wait until port 8082 answers, run the quickstart `curl` with
     `> backend/target/quickstart-step4.txt`. Expected: at least 1 `thinking` frame, exactly 1 `done`,
@@ -696,12 +696,16 @@ Checkpoint: cd backend && mvn -q -B test && cd ../frontend && npm test
     nothing after done; research.md "Open items" 6), but this Verify exits 1 as written. The server
     writes `event:thinking` with no space (Spring encoder, as in 001), and the grep expects
     `event: thinking`. Fix the grep (`^event: \?thinking`) or the contract grammar, then re-run.
-- [ ] T069 Run quickstart step 5 (switch off) with the backend only and record the result in specs/003-thinking-answer-bubbles/research.md. Verify: `test "$(grep -c '^event: thinking' backend/target/quickstart-step5.txt)" = "0" && grep -c "^event: done" backend/target/quickstart-step5.txt`
+  - Note (Phase 7 second pass): Verify grep fixed to `^event: \?thinking$` plus an exactly-one `done`
+    check. Re-run passed: 24 thinking, 24 token, 1 done (research.md "Open items" 6).
+- [X] T069 Run quickstart step 5 (switch off) with the backend only and record the result in specs/003-thinking-answer-bubbles/research.md. Verify: `test "$(grep -c '^event: \?thinking$' backend/target/quickstart-step5.txt)" = "0" && test "$(grep -c '^event: \?token$' backend/target/quickstart-step5.txt)" -ge 1 && test "$(grep -c '^event: \?done$' backend/target/quickstart-step5.txt)" = "1"`
   - Details: start with `SUPPORT_REPLY_THINKING_ENABLED=false mvn -q spring-boot:run` from `backend/`,
     repeat the `curl` into `backend/target/quickstart-step5.txt`, then stop only that process.
   - Note (Phase 7 run, left unchecked): the run passed on behaviour (0 thinking, 10 token, 1 done;
     research.md "Open items" 7), but this Verify exits 1 as written, for the same no-space reason as
     T068. The `= "0"` half also always passes with the current grep, so it proves nothing yet.
+  - Note (Phase 7 second pass): Verify grep fixed to the optional-space form and tightened (at least 1
+    token, exactly 1 done). Re-run passed: 0 thinking, 25 token, 1 done (research.md "Open items" 7).
 - [X] T070 Run quickstart steps 6 to 9 (thinking bubble, screen reader, Markdown and safety, failures) in a browser and record each result in specs/003-thinking-answer-bubbles/research.md under "Open items". Verify: `grep -n "Quickstart 6-9" specs/003-thinking-answer-bubbles/research.md`
   - Details: use `./run.sh`. If no browser or screen reader is available in this session, write
     "Quickstart 6-9: not run (no browser in this session); covered by ThinkingBubble, MessageBubble,
@@ -714,6 +718,9 @@ Checkpoint: cd backend && mvn -q -B test && cd ../frontend && npm test
     thresholds failed in all three runs only because 27, 31 and 32 of 69 replies were provider 503s
     (`PROVIDER_UNAVAILABLE`). Every reply that completed passed, and the thinking review found no
     invented pricing or account data (research.md "Open items" 9). Re-run when the provider is quiet.
+  - Note (Phase 7 second pass, still unchecked): run 4 failed the same two thresholds. 33 of 69 replies
+    were 503s, every completed reply passed, and the thinking review passed (research.md "Open items" 9).
+    Four failed runs in a row, all from provider overload. The stop rule applies. Re-run on a quiet provider.
 - [X] T072 Run quickstart step 11 (production build, secret scan, backend package) for frontend/ and backend/. Verify: `cd frontend && npm run build && npm run verify:no-secrets && cd ../backend && mvn -q -B -DskipTests package`
 - [X] T073 Run quickstart step 12 (first visible output latency on a warm server) and record the five timings in specs/003-thinking-answer-bubbles/research.md. Verify: `grep -n "SC-001" specs/003-thinking-answer-bubbles/research.md`
   - Details: without a browser, time five warm `curl` requests from send to the first `event:` line
