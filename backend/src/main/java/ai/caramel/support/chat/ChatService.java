@@ -96,9 +96,11 @@ public class ChatService {
                             .concatWith(Mono.<ChatEvent>fromRunnable(() -> {
                                 String text = answer.toString();
                                 if (!text.isBlank()) {
-                                    chatMemory.add(conversationId, List.of(
+                                    // Guarded so New chat racing this write cannot resurrect a
+                                    // cleared turn (research R-6, spec FR-026).
+                                    conversations.commitTurn(conversationId, () -> chatMemory.add(conversationId, List.of(
                                             new UserMessage(message),
-                                            AssistantMessage.builder().content(text).build()));
+                                            AssistantMessage.builder().content(text).build())));
                                 }
                             }))
                             .concatWith(Flux.just(new ChatEvent.Done()))
@@ -116,8 +118,9 @@ public class ChatService {
      * New chat: cancels any in-flight turn, forgets the conversation, and clears its memory.
      * Clearing an unknown id is a no-op.
      *
-     * <p>{@code remove} runs first and cancels the in-flight turn, which then writes nothing.
-     * Clearing memory after that removes every completed turn.
+     * <p>{@code remove} runs first and cancels the in-flight turn, which then writes nothing. If
+     * that turn is already writing memory, {@code remove} waits for the write, and clearing memory
+     * after that removes it (research R-6).
      */
     public void clear(String conversationId) {
         conversations.remove(conversationId);

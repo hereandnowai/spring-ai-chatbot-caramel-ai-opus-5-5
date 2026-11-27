@@ -107,6 +107,20 @@ class ChatControllerStreamTest {
     }
 
     @Test
+    void thinkingThenProviderFailureIsAnInStreamErrorNot503() throws Exception {
+        // Contract "Timing": a first thinking event means the stream has started, so a later
+        // provider failure is an in-stream error event, not HTTP 503.
+        when(chatService.stream(any(), any())).thenReturn(Flux.just(
+                new ChatEvent.Thinking("t"),
+                new ChatEvent.Failed(ChatFailure.of(ChatErrorCode.PROVIDER_UNAVAILABLE))));
+
+        String body = streamBody(validRequest("hi")); // asserts HTTP 200
+
+        assertThat(body).contains("event:thinking").contains("event:error").contains("PROVIDER_UNAVAILABLE");
+        assertThat(body.indexOf("event:thinking")).isLessThan(body.indexOf("event:error"));
+    }
+
+    @Test
     void providerFailureBeforeFirstTokenIsHttp503WithApiError() throws Exception {
         when(chatService.stream(any(), any())).thenReturn(Flux.just(
                 new ChatEvent.Failed(ChatFailure.of(ChatErrorCode.PROVIDER_UNAVAILABLE))));

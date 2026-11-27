@@ -42,8 +42,11 @@ export function useChat() {
         patch(assistantId, (m) => ({
           ...m,
           // A reply that already has text is interrupted; one with no text has failed.
+          // Thinking is not answer text, so it does not count here (research R-13).
           status: aborted || m.content !== '' ? 'interrupted' : 'failed',
           error: aborted ? undefined : failure,
+          // Thinking cut off mid-stream shows "Stopped"; finished thinking keeps its label.
+          thinkingStatus: m.thinkingStatus === 'streaming' ? 'stopped' : m.thinkingStatus,
         }));
       };
 
@@ -76,7 +79,16 @@ export function useChat() {
               }));
             } else if (event.type === 'done') {
               terminated = true;
-              patch(assistantId, (m) => ({ ...m, status: 'complete' }));
+              patch(assistantId, (m) => ({
+                ...m,
+                // A blank answer (thinking only, or nothing) is interrupted with Retry, not an
+                // empty "complete" bubble (research R-10).
+                status: m.content.trim() === '' ? 'interrupted' : 'complete',
+                // Thinking still streaming at done finishes here ("Thought for N seconds").
+                ...(m.thinkingStatus === 'streaming'
+                  ? { thinkingStatus: 'done' as const, thinkingEndedAt: at }
+                  : {}),
+              }));
             } else if (event.type === 'error') {
               terminated = true;
               fail({ code: event.code, message: event.message }, false);
@@ -117,8 +129,8 @@ export function useChat() {
 
   /**
    * Retries a failed or interrupted reply by resending the question above it. The question is not
-   * added again, and the reply starts empty. Because the server restores its memory after a
-   * failure, the retry does not duplicate the turn (research R-11).
+   * added again, and the reply starts empty, thinking included (spec FR-025). Because the server
+   * writes nothing to memory for a failed turn, the retry does not duplicate the turn (research R-3).
    */
   const retry = useCallback(
     async (assistantId: string) => {
@@ -133,7 +145,16 @@ export function useChat() {
         return;
       }
 
-      patch(assistantId, (m) => ({ ...m, content: '', status: 'streaming', error: undefined }));
+      patch(assistantId, (m) => ({
+        ...m,
+        content: '',
+        status: 'streaming',
+        error: undefined,
+        thinking: undefined,
+        thinkingStatus: undefined,
+        thinkingStartedAt: undefined,
+        thinkingEndedAt: undefined,
+      }));
       await runReply(question.content, assistantId);
     },
     [messages, patch, runReply],

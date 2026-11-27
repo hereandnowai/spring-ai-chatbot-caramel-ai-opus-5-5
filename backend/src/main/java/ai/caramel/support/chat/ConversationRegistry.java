@@ -58,10 +58,41 @@ public class ConversationRegistry {
         }
     }
 
-    /** Cancels any in-flight turn and forgets the conversation. */
+    /**
+     * Runs a turn's memory write only while that turn is still in flight for a registered
+     * conversation, under the same lock that {@link #remove} takes (research R-6, spec FR-026).
+     * If New chat removed the conversation first, the write is skipped. If the write runs first,
+     * {@code remove} waits for it, and the caller's memory clear then wipes it.
+     *
+     * @return {@code true} if the write ran
+     */
+    public boolean commitTurn(String conversationId, Runnable write) {
+        Entry entry = entries.get(conversationId);
+        if (entry == null) {
+            return false;
+        }
+        synchronized (entry) {
+            if (entries.get(conversationId) != entry || !entry.inFlight.get()) {
+                return false;
+            }
+            write.run();
+            return true;
+        }
+    }
+
+    /**
+     * Cancels any in-flight turn and forgets the conversation. Waits for a running
+     * {@link #commitTurn} write on the same conversation to finish first.
+     */
     public void remove(String conversationId) {
-        Entry entry = entries.remove(conversationId);
-        if (entry != null && entry.turn != null) {
+        Entry entry = entries.get(conversationId);
+        if (entry == null) {
+            return;
+        }
+        synchronized (entry) {
+            entries.remove(conversationId, entry);
+        }
+        if (entry.turn != null) {
             entry.turn.dispose();
         }
     }

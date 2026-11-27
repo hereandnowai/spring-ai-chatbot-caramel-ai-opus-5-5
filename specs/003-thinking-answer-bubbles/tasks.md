@@ -583,7 +583,7 @@ during thinking and during the answer, show the 001 message and Retry on the ans
 "Stopped" or "Thought for N seconds" on the thinking bubble; Retry starts empty; New chat during
 thinking clears everything.
 
-- [ ] T056 [P] [US4] Write the commit-guard tests in backend/src/test/java/ai/caramel/support/chat/ConversationRegistryCommitTest.java (expected to FAIL to compile until T057). Verify: `cd backend && mvn -q -B test -Dtest=ConversationRegistryCommitTest`
+- [X] T056 [P] [US4] Write the commit-guard tests in backend/src/test/java/ai/caramel/support/chat/ConversationRegistryCommitTest.java (expected to FAIL to compile until T057). Verify: `cd backend && mvn -q -B test -Dtest=ConversationRegistryCommitTest`
   - Details: API `boolean commitTurn(String conversationId, Runnable write)`. Tests:
     1. `runsTheWriteWhileTheTurnIsInFlight`: after `tryBeginTurn`, the write runs and the result is `true`.
     2. `skipsTheWriteAfterRemove`: `tryBeginTurn`, `remove`, then `commitTurn` does not run the write
@@ -591,7 +591,7 @@ thinking clears everything.
     3. `skipsTheWriteForAnUnknownConversation`.
     4. `removeWaitsForARunningCommit`: the write blocks on a `CountDownLatch`; a second thread calls
        `remove`; assert that thread is still alive after 200 ms; release the latch; join within 2 s.
-- [ ] T057 [US4] Add `commitTurn` and make `remove` take the same lock in backend/src/main/java/ai/caramel/support/chat/ConversationRegistry.java. Verify: `cd backend && mvn -q -B test -Dtest='ConversationRegistryCommitTest,ConversationExpiryTest'`
+- [X] T057 [US4] Add `commitTurn` and make `remove` take the same lock in backend/src/main/java/ai/caramel/support/chat/ConversationRegistry.java. Verify: `cd backend && mvn -q -B test -Dtest='ConversationRegistryCommitTest,ConversationExpiryTest'`
   - Details (research R-6):
     ```java
     public boolean commitTurn(String conversationId, Runnable write) {
@@ -610,7 +610,7 @@ thinking clears everything.
         if (entry.turn != null) entry.turn.dispose();
     }
     ```
-- [ ] T058 [US4] Add the failure, cancel, timeout, and clear-race tests in backend/src/test/java/ai/caramel/support/chat/ChatServiceThinkingTest.java (expected: `clearDuringCommitLeavesMemoryEmpty` FAILS until T059; the others are regression guards that may already pass). Verify: `cd backend && mvn -q -B test -Dtest=ChatServiceThinkingTest`
+- [X] T058 [US4] Add the failure, cancel, timeout, and clear-race tests in backend/src/test/java/ai/caramel/support/chat/ChatServiceThinkingTest.java (expected: `clearDuringCommitLeavesMemoryEmpty` FAILS until T059; the others are regression guards that may already pass). Verify: `cd backend && mvn -q -B test -Dtest=ChatServiceThinkingTest`
   - Details:
     1. `failureAfterThinkingLeavesMemoryUnchanged`: turn 1 `answer("a1")`; turn 2
        `Flux.concat(Flux.just(thought("t")), Flux.error(new IOException("dropped")))` gives
@@ -625,15 +625,15 @@ thinking clears everything.
        delegates to the real memory and counts down a latch. Run `service.stream(id, "q").subscribe()`
        with model `answer("a")`, await the latch and join the clear thread (5 s timeouts). Memory is
        empty (R-6, FR-026). Delegate `get` and `clear` to the real memory.
-- [ ] T059 [US4] Route the memory write through `conversations.commitTurn` in backend/src/main/java/ai/caramel/support/chat/ChatService.java. Verify: `cd backend && mvn -q -B test -Dtest='ChatServiceThinkingTest,ChatServiceFailureTest,ChatServiceStreamTest'`
+- [X] T059 [US4] Route the memory write through `conversations.commitTurn` in backend/src/main/java/ai/caramel/support/chat/ChatService.java. Verify: `cd backend && mvn -q -B test -Dtest='ChatServiceThinkingTest,ChatServiceFailureTest,ChatServiceStreamTest'`
   - Details: inside the `Mono.fromRunnable` from T030:
     `conversations.commitTurn(conversationId, () -> chatMemory.add(conversationId, List.of(...)))`.
     Keep the blank-answer check outside the guard.
-- [ ] T060 [P] [US4] Add `thinkingThenProviderFailureIsAnInStreamErrorNot503` (regression guard, expected to PASS since T012) in backend/src/test/java/ai/caramel/support/web/ChatControllerStreamTest.java. Verify: `cd backend && mvn -q -B test -Dtest=ChatControllerStreamTest`
+- [X] T060 [P] [US4] Add `thinkingThenProviderFailureIsAnInStreamErrorNot503` (regression guard, expected to PASS since T012) in backend/src/test/java/ai/caramel/support/web/ChatControllerStreamTest.java. Verify: `cd backend && mvn -q -B test -Dtest=ChatControllerStreamTest`
   - Details: stub `Flux.just(new ChatEvent.Thinking("t"), new ChatEvent.Failed(ChatFailure.of(ChatErrorCode.PROVIDER_UNAVAILABLE)))`;
     status is 200, body contains `event:thinking` and then `event:error` with `PROVIDER_UNAVAILABLE`
     (contract "Timing").
-- [ ] T061 [P] [US4] Add failure, done, retry, and reset cases in frontend/tests/hooks/useChat.thinking.test.tsx (expected to FAIL until T062). Verify: `cd frontend && npx vitest run tests/hooks/useChat.thinking.test.tsx`
+- [X] T061 [P] [US4] Add failure, done, retry, and reset cases in frontend/tests/hooks/useChat.thinking.test.tsx (expected to FAIL until T062). Verify: `cd frontend && npx vitest run tests/hooks/useChat.thinking.test.tsx`
   - Details (research R-13, data-model transitions):
     1. Error event while thinking (no token): `thinkingStatus === 'stopped'`, status `failed`
        (thinking does not count as content), error set.
@@ -645,7 +645,7 @@ thinking clears everything.
        `thinkingStatus`, `thinkingStartedAt`, `thinkingEndedAt` are all `undefined`; the user message
        is not duplicated (FR-025).
     6. `reset()` while thinking streams: `messages` is empty afterwards (FR-026).
-- [ ] T062 [US4] Implement the thinking failure, done, and retry transitions in frontend/src/hooks/useChat.ts. Verify: `cd frontend && npx vitest run tests/hooks`
+- [X] T062 [US4] Implement the thinking failure, done, and retry transitions in frontend/src/hooks/useChat.ts. Verify: `cd frontend && npx vitest run tests/hooks`
   - Details: in `fail`, also set `thinkingStatus: m.thinkingStatus === 'streaming' ? 'stopped' : m.thinkingStatus`
     (keep `m.content !== ''` as the failed/interrupted rule). On `done`: if `m.thinkingStatus === 'streaming'`
     set `'done'` with `thinkingEndedAt: Date.now()`; set
@@ -653,7 +653,7 @@ thinking clears everything.
     `thinking`, `thinkingStatus`, `thinkingStartedAt`, `thinkingEndedAt` to `undefined`. If an
     existing 001 test expects `complete` for an empty reply, change that one assertion to
     `interrupted` (research R-10 deliberate change) and add a comment citing R-10.
-- [ ] T063 [P] [US4] Add failure-placement tests (regression guard, expected to PASS since T040) in frontend/tests/components/MessageBubble.test.tsx. Verify: `cd frontend && npx vitest run tests/components/MessageBubble.test.tsx`
+- [X] T063 [P] [US4] Add failure-placement tests (regression guard, expected to PASS since T040) in frontend/tests/components/MessageBubble.test.tsx. Verify: `cd frontend && npx vitest run tests/components/MessageBubble.test.tsx`
   - Details: assistant `status: 'failed'`, content `''`, `thinking: 't'`, `thinkingStatus: 'stopped'`,
     `error: { code: 'TIMEOUT', message: 'The reply took too long. Please try again.' }`, `onRetry` mock:
     the error text is inside the `article` but not inside `.thinking`; the Retry button is not inside

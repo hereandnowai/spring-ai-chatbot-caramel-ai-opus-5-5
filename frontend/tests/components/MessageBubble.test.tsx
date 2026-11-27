@@ -1,5 +1,6 @@
-import { render } from '@testing-library/react';
-import { describe, expect, it } from 'vitest';
+import { render, screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it, vi } from 'vitest';
 import { MessageBubble } from '../../src/components/MessageBubble';
 import type { ChatMessage } from '../../src/types/chat';
 
@@ -146,5 +147,37 @@ describe('MessageBubble Markdown composition', () => {
     expect(thinking).not.toBeNull();
     expect(thinking!.querySelector('strong')).toBeNull();
     expect(thinking!.textContent).toContain('**t**');
+  });
+  it('places the error and Retry on the answer bubble, not inside the thinking bubble', async () => {
+    const onRetry = vi.fn();
+    const { container } = render(
+      <MessageBubble
+        message={assistant({
+          id: 'a1',
+          status: 'failed',
+          content: '',
+          thinking: 't',
+          thinkingStatus: 'stopped',
+          thinkingStartedAt: 1000,
+          error: { code: 'TIMEOUT', message: 'The reply took too long. Please try again.' },
+        })}
+        onRetry={onRetry}
+      />,
+    );
+
+    const article = container.querySelector('article')!;
+    const thinking = container.querySelector('.thinking')!;
+    expect(thinking).not.toBeNull();
+
+    const errorText = screen.getByText('The reply took too long. Please try again.');
+    expect(article.contains(errorText)).toBe(true);
+    expect(thinking.contains(errorText)).toBe(false);
+
+    const retry = screen.getByRole('button', { name: 'Retry' });
+    expect(thinking.contains(retry)).toBe(false);
+    await userEvent.click(retry);
+    expect(onRetry).toHaveBeenCalledWith('a1');
+
+    expect(thinking.textContent).toContain('Stopped');
   });
 });
