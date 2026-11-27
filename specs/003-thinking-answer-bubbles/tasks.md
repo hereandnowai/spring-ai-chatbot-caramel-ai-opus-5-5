@@ -251,7 +251,7 @@ streams into a separate bubble, and the toggle works with click, Enter, and Spac
 
 ### Backend
 
-- [ ] T022 [P] [US1] Write the native classifier test in backend/src/test/java/ai/caramel/support/chat/NativeThoughtClassifierTest.java (expected to FAIL to compile until T023). Verify: `cd backend && mvn -q -B test -Dtest=NativeThoughtClassifierTest`
+- [X] T022 [P] [US1] Write the native classifier test in backend/src/test/java/ai/caramel/support/chat/NativeThoughtClassifierTest.java (expected to FAIL to compile until T023). Verify: `cd backend && mvn -q -B test -Dtest=NativeThoughtClassifierTest`
   - Details: tests on `new NativeThoughtClassifier().classify(Flux...)` with `StepVerifier`:
     1. One `ChatResponse` holding `thoughtGeneration("t")` and `new Generation(new AssistantMessage("a"))`
        gives `Thinking("t")`, then `Token("a")`.
@@ -259,7 +259,7 @@ streams into a separate bubble, and the toggle works with click, Enter, and Spac
        `Thinking("t1")`, `Token("a1")`, `Thinking("t2")` (thinking after the answer stays Thinking).
     3. Empty-text and null-text parts are skipped (`answer("")` gives nothing).
     4. A `ChatResponse` with an empty results list gives nothing and does not throw.
-- [ ] T023 [US1] Implement `classify` in backend/src/main/java/ai/caramel/support/chat/NativeThoughtClassifier.java. Verify: `cd backend && mvn -q -B test -Dtest=NativeThoughtClassifierTest`
+- [X] T023 [US1] Implement `classify` in backend/src/main/java/ai/caramel/support/chat/NativeThoughtClassifier.java. Verify: `cd backend && mvn -q -B test -Dtest=NativeThoughtClassifierTest`
   - Details: `public final class NativeThoughtClassifier implements ReplyPartClassifier` with a public
     no-arg constructor (not a `@Component`; T031 creates the bean). `classify`:
     `responses.flatMapIterable(r -> r.getResults() == null ? List.of() : r.getResults())`, then for
@@ -268,7 +268,7 @@ streams into a separate bubble, and the toggle works with click, Enter, and Spac
     `Boolean.TRUE.equals(generation.getOutput().getMetadata().get("isThought"))`, else
     `new ChatEvent.Token(text)` (research R-2). `requestOptions(boolean)` returns `null` for now (T042
     changes it).
-- [ ] T024 [US1] Write the service routing and memory tests in backend/src/test/java/ai/caramel/support/chat/ChatServiceThinkingTest.java (expected to FAIL to compile until T030). Verify: `cd backend && mvn -q -B test -Dtest=ChatServiceThinkingTest`
+- [X] T024 [US1] Write the service routing and memory tests in backend/src/test/java/ai/caramel/support/chat/ChatServiceThinkingTest.java (expected to FAIL to compile until T030). Verify: `cd backend && mvn -q -B test -Dtest=ChatServiceThinkingTest`
   - Details: fixture: `chatModel = mock(ChatModel.class)`;
     `when(chatModel.getOptions()).thenReturn(GoogleGenAiChatOptions.builder().build())` (research R-4:
     not the generic `ChatOptions`); `memory = MessageWindowChatMemory.builder().maxMessages(40).build()`;
@@ -291,16 +291,16 @@ streams into a separate bubble, and the toggle works with click, Enter, and Spac
        `answer("a2")` (use `thenReturn(first, second)`). Capture both `Prompt`s with an
        `ArgumentCaptor`. The second prompt's instruction texts are exactly
        `["SYSTEM", "q1", "a1", "q2"]` and none contains `"T1"`.
-- [ ] T025 [US1] (only if mode=tags) Add `tagsModeGivesTheSameEventAndMemoryGuarantees` in backend/src/test/java/ai/caramel/support/chat/ChatServiceThinkingTest.java (expected to FAIL until T030). Verify: `cd backend && mvn -q -B test -Dtest=ChatServiceThinkingTest`
+- [X] T025 [US1] (skipped: mode=native (T007)) (only if mode=tags) Add `tagsModeGivesTheSameEventAndMemoryGuarantees` in backend/src/test/java/ai/caramel/support/chat/ChatServiceThinkingTest.java (expected to FAIL until T030). Verify: `cd backend && mvn -q -B test -Dtest=ChatServiceThinkingTest`
   - Details: use `newService(TestSettings.withThinking(true, ThinkingMode.TAGS), new TaggedThinkingClassifier())`.
     Model returns `answer("<thinking>why</thinking>")`, `answer("because")`. Events: `Thinking("why")`,
     `Token("because")`, `Done`. Memory is exactly `["q", "because"]`.
-- [ ] T026 [P] [US1] Update the existing stream test for the memory refactor in backend/src/test/java/ai/caramel/support/chat/ChatServiceStreamTest.java (expected to FAIL to compile until T030). Verify: `cd backend && mvn -q -B test -Dtest=ChatServiceStreamTest`
+- [X] T026 [P] [US1] Update the existing stream test for the memory refactor in backend/src/test/java/ai/caramel/support/chat/ChatServiceStreamTest.java (expected to FAIL to compile until T030). Verify: `cd backend && mvn -q -B test -Dtest=ChatServiceStreamTest`
   - Details: remove the `MessageChatMemoryAdvisor` import and `.defaultAdvisors(...)`; mock
     `getOptions()` with `GoogleGenAiChatOptions.builder().build()`; construct
     `new ChatService(client, memory, new ChatErrorMapper(), new ConversationRegistry(Clock.systemUTC()), new NativeThoughtClassifier(), TestSettings.defaults())`.
     Keep all three existing tests and their assertions unchanged (SC-003).
-- [ ] T027 [P] [US1] Update the existing failure test for the memory refactor in backend/src/test/java/ai/caramel/support/chat/ChatServiceFailureTest.java (expected to FAIL to compile until T030). Verify: `cd backend && mvn -q -B test -Dtest=ChatServiceFailureTest`
+- [X] T027 [P] [US1] Update the existing failure test for the memory refactor in backend/src/test/java/ai/caramel/support/chat/ChatServiceFailureTest.java (expected to FAIL to compile until T030). Verify: `cd backend && mvn -q -B test -Dtest=ChatServiceFailureTest`
   - Details: same constructor, options, and advisor changes as T026, keeping
     `TestSettings.withReplyLimits(Duration.ofMillis(300), Duration.ofMillis(1000))`. Keep every
     existing test. Change the Javadoc of `failedTurnLeavesMemoryAsItWasBeforeTheTurn` to say memory
@@ -308,19 +308,19 @@ streams into a separate bubble, and the toggle works with click, Enter, and Spac
     Add `timedOutTurnLeavesMemoryAsItWasBeforeTheTurn`: turn 1 `answer("first answer")`, turn 2
     a silent `Sinks` flux; after turn 2 ends with `TIMEOUT`, memory is exactly
     `["first question", "first answer"]` (FR-029).
-- [ ] T028 [P] [US1] Update the memory window test so memory is written by the service in backend/src/test/java/ai/caramel/support/chat/MemoryWindowTest.java (expected to FAIL until T031). Verify: `cd backend && mvn -q -B test -Dtest=MemoryWindowTest`
+- [X] T028 [P] [US1] Update the memory window test so memory is written by the service in backend/src/test/java/ai/caramel/support/chat/MemoryWindowTest.java (expected to FAIL until T031). Verify: `cd backend && mvn -q -B test -Dtest=MemoryWindowTest`
   - Details: mock `getOptions()` with `GoogleGenAiChatOptions.builder().build()`. Change the stub to
     `thenAnswer(inv -> Flux.just(thought("REASONING"), answer("ok")))` (a fresh flux per call). Keep
     both tests and their assertions; add to each `assertThat(texts).noneMatch(t -> t.contains("REASONING"))`.
     In `firstTurnStaysInTheWindowAfterTwelveTurns` also assert `texts.subList(0, 2)` equals
     `["question 1", "ok"]` (whole turns of user + answer).
-- [ ] T029 [P] [US1] Update the isolation test so memory is written by the service in backend/src/test/java/ai/caramel/support/chat/ConversationIsolationTest.java (expected to FAIL until T031). Verify: `cd backend && mvn -q -B test -Dtest=ConversationIsolationTest`
+- [X] T029 [P] [US1] Update the isolation test so memory is written by the service in backend/src/test/java/ai/caramel/support/chat/ConversationIsolationTest.java (expected to FAIL until T031). Verify: `cd backend && mvn -q -B test -Dtest=ConversationIsolationTest`
   - Details: mock `getOptions()` with `GoogleGenAiChatOptions.builder().build()`. Stub the two calls
     as `Flux.just(thought("thought-from-a"), answer("reply-from-a"))` and
     `Flux.just(thought("thought-from-b"), answer("reply-from-b"))`. Keep the existing assertions; add
     that nothing sent for the second conversation contains `"thought-from-a"`, and that
     `chatMemory.get(second)` texts are exactly `["beta-question", "reply-from-b"]`.
-- [ ] T030 [US1] Rewrite `ChatService.stream` to use `.stream().chatResponse()`, the classifier, and a service-written memory commit in backend/src/main/java/ai/caramel/support/chat/ChatService.java. Verify: `cd backend && mvn -q -B test -Dtest='ChatServiceThinkingTest,ChatServiceStreamTest,ChatServiceFailureTest,NativeThoughtClassifierTest'`
+- [X] T030 [US1] Rewrite `ChatService.stream` to use `.stream().chatResponse()`, the classifier, and a service-written memory commit in backend/src/main/java/ai/caramel/support/chat/ChatService.java. Verify: `cd backend && mvn -q -B test -Dtest='ChatServiceThinkingTest,ChatServiceStreamTest,ChatServiceFailureTest,NativeThoughtClassifierTest'`
   - Details: constructor
     `ChatService(ChatClient chatClient, ChatMemory chatMemory, ChatErrorMapper errorMapper, ConversationRegistry conversations, ReplyPartClassifier classifier, SupportProperties properties)`.
     Shape (plan "ChatService.stream shape"):
@@ -355,7 +355,7 @@ streams into a separate bubble, and the toggle works with click, Enter, and Spac
     timeout operators must be created inside `Flux.defer` (needed for virtual-time tests later).
     Keep `clear()` order: `conversations.remove(id)` then `chatMemory.clear(id)`; update its Javadoc
     (no restore any more). Add no logging (R-14). Update the class and method Javadoc.
-- [ ] T031 [US1] Remove `MessageChatMemoryAdvisor` and add the `ReplyPartClassifier` bean chosen by mode in backend/src/main/java/ai/caramel/support/config/ChatClientConfig.java. Verify: `cd backend && mvn -q -B test -Dtest='MemoryWindowTest,ConversationIsolationTest,ClearConversationTest,ConversationBusyTest,StreamingFlushTest,ApiKeyLeakTest'`
+- [X] T031 [US1] Remove `MessageChatMemoryAdvisor` and add the `ReplyPartClassifier` bean chosen by mode in backend/src/main/java/ai/caramel/support/config/ChatClientConfig.java. Verify: `cd backend && mvn -q -B test -Dtest='MemoryWindowTest,ConversationIsolationTest,ClearConversationTest,ConversationBusyTest,StreamingFlushTest,ApiKeyLeakTest'`
   - Details:
     ```java
     @Bean
@@ -377,7 +377,7 @@ streams into a separate bubble, and the toggle works with click, Enter, and Spac
 
 ### Frontend
 
-- [ ] T032 [P] [US1] Write the hook thinking tests in frontend/tests/hooks/useChat.thinking.test.tsx (expected to FAIL until T033). Verify: `cd frontend && npx vitest run tests/hooks/useChat.thinking.test.tsx`
+- [X] T032 [P] [US1] Write the hook thinking tests in frontend/tests/hooks/useChat.thinking.test.tsx (expected to FAIL until T033). Verify: `cd frontend && npx vitest run tests/hooks/useChat.thinking.test.tsx`
   - Details: mock `streamChat` as in `useChat.stream.test.tsx`; control time with
     `vi.spyOn(Date, 'now')`. Inside `describe('useChat thinking')`:
     1. `appends thinking chunks into thinking, never into content`: events thinking "A", thinking
@@ -390,7 +390,7 @@ streams into a separate bubble, and the toggle works with click, Enter, and Spac
     4. `late thinking appends without changing status or end time`: thinking "A", token "x",
        thinking "Z", done gives `thinking === 'AZ'`, status `done`, `thinkingEndedAt` unchanged,
        `content === 'x'`.
-- [ ] T033 [US1] Handle `thinking` events and the first token in the `onEvent` callback of `runReply` in frontend/src/hooks/useChat.ts. Verify: `cd frontend && npx vitest run tests/hooks/useChat.thinking.test.tsx tests/hooks/useChat.stream.test.tsx`
+- [X] T033 [US1] Handle `thinking` events and the first token in the `onEvent` callback of `runReply` in frontend/src/hooks/useChat.ts. Verify: `cd frontend && npx vitest run tests/hooks/useChat.thinking.test.tsx tests/hooks/useChat.stream.test.tsx`
   - Details (research R-13):
     - `thinking`: `setPhase('streaming')`; patch
       `thinking: (m.thinking ?? '') + event.text`, `thinkingStatus: m.thinkingStatus ?? 'streaming'`,
@@ -398,7 +398,7 @@ streams into a separate bubble, and the toggle works with click, Enter, and Spac
     - `token`: as today, plus when `m.thinkingStatus === 'streaming'` set `thinkingStatus: 'done'`
       and `thinkingEndedAt: Date.now()`.
     - Do not change `done`, `error`, `fail`, or `retry` yet (T062 does).
-- [ ] T034 [P] [US1] Write the thinking bubble tests in frontend/tests/components/ThinkingBubble.test.tsx (expected to FAIL until T035). Verify: `cd frontend && npx vitest run tests/components/ThinkingBubble.test.tsx`
+- [X] T034 [P] [US1] Write the thinking bubble tests in frontend/tests/components/ThinkingBubble.test.tsx (expected to FAIL until T035). Verify: `cd frontend && npx vitest run tests/components/ThinkingBubble.test.tsx`
   - Details: component `ThinkingBubble({ text, status, startedAt, endedAt })` with
     `status: ThinkingStatus`. Use `render`, `screen`, and `userEvent`. Tests:
     1. While `status='streaming'`: the toggle button reads "Thinking…" (U+2026), has
@@ -415,7 +415,7 @@ streams into a separate bubble, and the toggle works with click, Enter, and Spac
     8. The root `section` has `aria-live="off"`.
     9. Text `"<b>x</b> **y**\nline2"` appears literally (no `b` or `strong` element), and the line
        break is kept in the text content (FR-009).
-- [ ] T035 [US1] Implement the thinking bubble in frontend/src/components/ThinkingBubble.tsx. Verify: `cd frontend && npx vitest run tests/components/ThinkingBubble.test.tsx`
+- [X] T035 [US1] Implement the thinking bubble in frontend/src/components/ThinkingBubble.tsx. Verify: `cd frontend && npx vitest run tests/components/ThinkingBubble.test.tsx`
   - Details (research R-12): markup
     `<section className="thinking" data-status={status} aria-live="off">`
     `<button type="button" className="thinking__toggle" aria-expanded={expanded} aria-controls={regionId} onClick={toggle}>{label}</button>`
@@ -426,24 +426,24 @@ streams into a separate bubble, and the toggle works with click, Enter, and Spac
     `streaming` gives "Thinking…"; `done` gives `Thought for ${n} second${n === 1 ? '' : 's'}` with
     `n = Math.max(1, Math.round(((endedAt ?? 0) - (startedAt ?? 0)) / 1000))`; `stopped` gives "Stopped".
     Render `text` as a plain text node only. No `dangerouslySetInnerHTML`, no Markdown.
-- [ ] T036 [US1] Add auto-scroll tests in frontend/tests/components/ThinkingBubble.test.tsx (expected to FAIL until T037). Verify: `cd frontend && npx vitest run tests/components/ThinkingBubble.test.tsx -t "scroll"`
+- [X] T036 [US1] Add auto-scroll tests in frontend/tests/components/ThinkingBubble.test.tsx (expected to FAIL until T037). Verify: `cd frontend && npx vitest run tests/components/ThinkingBubble.test.tsx -t "scroll"`
   - Details: jsdom has no layout, so on the region element define `scrollHeight` (500) and
     `clientHeight` (100) with `Object.defineProperty(..., { configurable: true, value })`, and a
     `scrollTop` getter/setter backed by a local variable. Test 1 `keeps the newest text in view`:
     scrollTop 400, rerender streaming with longer text, scrollTop becomes 500. Test 2
     `stops following after the customer scrolls up`: set scrollTop 0, `fireEvent.scroll(region)`,
     rerender with longer text, scrollTop stays 0 (FR-014).
-- [ ] T037 [US1] Implement auto-scroll in frontend/src/components/ThinkingBubble.tsx. Verify: `cd frontend && npx vitest run tests/components/ThinkingBubble.test.tsx`
+- [X] T037 [US1] Implement auto-scroll in frontend/src/components/ThinkingBubble.tsx. Verify: `cd frontend && npx vitest run tests/components/ThinkingBubble.test.tsx`
   - Details: `regionRef` on the region; `pinned` ref starts `true`; `onScroll` sets
     `pinned.current = el.scrollHeight - el.scrollTop - el.clientHeight <= 8`. A `useLayoutEffect` on
     `[text]`: if `status === 'streaming' && expanded && pinned.current`, set
     `el.scrollTop = el.scrollHeight`.
-- [ ] T038 [P] [US1] Add the thinking bubble styles in frontend/src/styles.css. Verify: `cd frontend && npm run build`
+- [X] T038 [P] [US1] Add the thinking bubble styles in frontend/src/styles.css. Verify: `cd frontend && npm run build`
   - Details: `.thinking` looks clearly different from the answer (FR-008): muted background, smaller
     or secondary text colour, a left border or dashed outline, margin below it. `.thinking__toggle`:
     a text-style button that keeps the existing visible focus ring. `.thinking__text`:
     `white-space: pre-wrap; overflow: auto; max-height: 22.5em; max-height: 15lh;` (FR-014, fallback first).
-- [ ] T039 [P] [US1] Write the message bubble composition tests in frontend/tests/components/MessageBubble.test.tsx (expected to FAIL until T040). Verify: `cd frontend && npx vitest run tests/components/MessageBubble.test.tsx`
+- [X] T039 [P] [US1] Write the message bubble composition tests in frontend/tests/components/MessageBubble.test.tsx (expected to FAIL until T040). Verify: `cd frontend && npx vitest run tests/components/MessageBubble.test.tsx`
   - Details: render `MessageBubble` with an assistant `ChatMessage`. Tests:
     1. `thinking: 'reasoning'`, `thinkingStatus: 'done'`, content `'answer'`, status `complete`:
        `.thinking` exists and comes before `.bubble__text` in document order
@@ -452,7 +452,7 @@ streams into a separate bubble, and the toggle works with click, Enter, and Spac
        no `.bubble__text` element (only one streaming indicator, spec clarification 1).
     3. Status `streaming`, content `'A'`, thinking present: `.bubble__text` exists.
     4. No `thinking` field: no `.thinking` element.
-- [ ] T040 [US1] Compose the thinking bubble above the answer in frontend/src/components/MessageBubble.tsx. Verify: `cd frontend && npx vitest run tests/components/MessageBubble.test.tsx tests/components/ThinkingBubble.test.tsx`
+- [X] T040 [US1] Compose the thinking bubble above the answer in frontend/src/components/MessageBubble.tsx. Verify: `cd frontend && npx vitest run tests/components/MessageBubble.test.tsx tests/components/ThinkingBubble.test.tsx`
   - Details: `const hasThinking = message.role === 'assistant' && Boolean(message.thinking);`
     (T046 tightens this). `const hideAnswerBody = message.status === 'streaming' && message.content === '' && hasThinking;`
     Render, after the header: `{hasThinking && <ThinkingBubble text={message.thinking!} status={message.thinkingStatus ?? 'streaming'} startedAt={message.thinkingStartedAt} endedAt={message.thinkingEndedAt} />}`.

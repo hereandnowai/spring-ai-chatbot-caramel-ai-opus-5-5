@@ -53,9 +53,27 @@ export function useChat() {
           message: text,
           signal: controller.signal,
           onEvent: (event) => {
-            if (event.type === 'token') {
+            // Read the clock when the event arrives. React may run the updaters later, in a batch.
+            const at = Date.now();
+            if (event.type === 'thinking') {
+              // Thinking never touches the answer text or the reply status (research R-13).
               setPhase('streaming');
-              patch(assistantId, (m) => ({ ...m, content: m.content + event.text }));
+              patch(assistantId, (m) => ({
+                ...m,
+                thinking: (m.thinking ?? '') + event.text,
+                thinkingStatus: m.thinkingStatus ?? 'streaming',
+                thinkingStartedAt: m.thinkingStartedAt ?? at,
+              }));
+            } else if (event.type === 'token') {
+              setPhase('streaming');
+              patch(assistantId, (m) => ({
+                ...m,
+                content: m.content + event.text,
+                // The first answer token ends the thinking phase.
+                ...(m.thinkingStatus === 'streaming'
+                  ? { thinkingStatus: 'done' as const, thinkingEndedAt: at }
+                  : {}),
+              }));
             } else if (event.type === 'done') {
               terminated = true;
               patch(assistantId, (m) => ({ ...m, status: 'complete' }));

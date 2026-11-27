@@ -4,7 +4,9 @@ import ai.caramel.support.config.SupportProperties;
 import java.util.List;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.messages.AssistantMessage;
 import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.UserMessage;
 import org.springframework.stereotype.Service;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Mono;
@@ -13,6 +15,11 @@ import reactor.core.publisher.Mono;
  * Service layer: runs one customer turn through the support {@link ChatClient} and returns the
  * reply as a stream of {@link ChatEvent}s. Nothing is sent to the model until the returned
  * {@link Flux} is subscribed.
+ *
+ * <p>Each provider part is routed by a {@link ReplyPartClassifier} into {@link ChatEvent.Thinking}
+ * or {@link ChatEvent.Token} (research R-2, R-8). Conversation memory is read and written here,
+ * not by an advisor, so that it only ever holds the customer's message and the answer text
+ * (spec FR-004, research R-3).
  */
 @Service
 public class ChatService {
@@ -21,6 +28,7 @@ public class ChatService {
     private final ChatMemory chatMemory;
     private final ChatErrorMapper errorMapper;
     private final ConversationRegistry conversations;
+    private final ReplyPartClassifier classifier;
     private final SupportProperties.Reply replyLimits;
 
     public ChatService(
@@ -28,21 +36,24 @@ public class ChatService {
             ChatMemory chatMemory,
             ChatErrorMapper errorMapper,
             ConversationRegistry conversations,
+            ReplyPartClassifier classifier,
             SupportProperties properties) {
         this.chatClient = chatClient;
         this.chatMemory = chatMemory;
         this.errorMapper = errorMapper;
         this.conversations = conversations;
+        this.classifier = classifier;
         this.replyLimits = properties.reply();
     }
 
     /**
-     * Streams the reply to one message in the given conversation. Memory is scoped to
-     * {@code conversationId} through {@link ChatMemory#CONVERSATION_ID}.
+     * Streams the reply to one message in the given conversation. The conversation's history is
+     * sent with the message, and thinking and answer text stream as separate events.
      *
-     * <p>If the turn fails, times out, or is cancelled, the conversation's memory is restored to
-     * its state before the turn. A failed user message is therefore not recorded, and a retry does
-     * not duplicate it (research R-11).
+     * <p>Memory is written only after the reply completes normally, and only when the answer is
+     * not blank: the customer's message and the answer text, never thinking. A turn that fails,
+     * times out, or is cancelled writes nothing, so memory stays as it was before the turn and a
+     * retry does not duplicate the message (research R-3, R-10).
      *
      * @throws ConversationBusyException synchronously, before any streaming, if a turn is already
      *     in flight for this conversation. The controller maps this to HTTP 409.
@@ -51,54 +62,51 @@ public class ChatService {
         if (!conversations.tryBeginTurn(conversationId)) {
             throw new ConversationBusyException();
         }
-        List<Message> memoryBeforeTurn = List.copyOf(chatMemory.get(conversationId));
-
-        Flux<ChatEvent> reply = chatClient.prompt()
-                .user(message)
-                .advisors(a -> a.param(ChatMemory.CONVERSATION_ID, conversationId))
-                .stream()
-                .content()
-                .filter(text -> !text.isEmpty())
-                .<ChatEvent>map(ChatEvent.Token::new)
-                // First-token deadline (spec FR-015, research R-5). Later tokens have no per-item limit.
-                .timeout(Mono.delay(replyLimits.firstTokenTimeout()), ignored -> Mono.never())
-                // Overall deadline for the whole reply.
-                .takeUntilOther(Mono.delay(replyLimits.deadline())
-                        .then(Mono.error(() -> new ChatFailureException(ChatErrorCode.TIMEOUT))));
-
-        return reply
-                .concatWith(Flux.just(new ChatEvent.Done()))
-                .onErrorResume(error -> {
-                    restoreMemory(conversationId, memoryBeforeTurn);
-                    return Flux.just(new ChatEvent.Failed(errorMapper.map(error)));
+        return Flux.defer(() -> {
+                    List<Message> history = chatMemory.get(conversationId);
+                    StringBuilder answer = new StringBuilder();
+                    var spec = chatClient.prompt().messages(history).user(message);
+                    Flux<ChatEvent> events = classifier.classify(spec.stream().chatResponse())
+                            .doOnNext(event -> {
+                                if (event instanceof ChatEvent.Token token) {
+                                    answer.append(token.text());
+                                }
+                            })
+                            // First-output deadline (research R-7): the first thinking or answer
+                            // event must arrive in time. Later events have no per-item limit.
+                            .timeout(Mono.delay(replyLimits.firstTokenTimeout()), ignored -> Mono.never())
+                            // Overall deadline for the whole reply, thinking included.
+                            .takeUntilOther(Mono.delay(replyLimits.deadline())
+                                    .then(Mono.error(() -> new ChatFailureException(ChatErrorCode.TIMEOUT))));
+                    return events
+                            .concatWith(Mono.<ChatEvent>fromRunnable(() -> {
+                                String text = answer.toString();
+                                if (!text.isBlank()) {
+                                    chatMemory.add(conversationId, List.of(
+                                            new UserMessage(message),
+                                            AssistantMessage.builder().content(text).build()));
+                                }
+                            }))
+                            .concatWith(Flux.just(new ChatEvent.Done()))
+                            .onErrorResume(error -> Flux.just(new ChatEvent.Failed(errorMapper.map(error))));
                 })
                 .doOnSubscribe(subscription -> conversations.attachTurn(conversationId, subscription::cancel))
                 // doOnTerminate and doOnCancel run before the terminal signal reaches the caller.
                 // doFinally would run after it, so a caller that starts the next turn as soon as
                 // the reply completes could still see the turn as in flight.
                 .doOnTerminate(() -> conversations.endTurn(conversationId))
-                .doOnCancel(() -> {
-                    restoreMemory(conversationId, memoryBeforeTurn);
-                    conversations.endTurn(conversationId);
-                });
+                .doOnCancel(() -> conversations.endTurn(conversationId));
     }
 
     /**
      * New chat: cancels any in-flight turn, forgets the conversation, and clears its memory.
      * Clearing an unknown id is a no-op.
      *
-     * <p>Order matters. {@code remove} cancels the in-flight turn, and that cancel restores the
-     * memory from before the turn. Clearing memory after that guarantees nothing comes back.
+     * <p>{@code remove} runs first and cancels the in-flight turn, which then writes nothing.
+     * Clearing memory after that removes every completed turn.
      */
     public void clear(String conversationId) {
         conversations.remove(conversationId);
         chatMemory.clear(conversationId);
-    }
-
-    private void restoreMemory(String conversationId, List<Message> memoryBeforeTurn) {
-        chatMemory.clear(conversationId);
-        if (!memoryBeforeTurn.isEmpty()) {
-            chatMemory.add(conversationId, memoryBeforeTurn);
-        }
     }
 }

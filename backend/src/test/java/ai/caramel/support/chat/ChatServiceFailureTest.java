@@ -15,7 +15,6 @@ import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
-import org.springframework.ai.chat.client.advisor.MessageChatMemoryAdvisor;
 import org.springframework.ai.chat.memory.ChatMemory;
 import org.springframework.ai.chat.memory.MessageWindowChatMemory;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -23,8 +22,8 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
-import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
 import reactor.core.publisher.Flux;
 import reactor.core.publisher.Sinks;
 import reactor.test.StepVerifier;
@@ -45,13 +44,11 @@ class ChatServiceFailureTest {
     @BeforeEach
     void setUp() {
         chatModel = mock(ChatModel.class);
-        when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
+        when(chatModel.getOptions()).thenReturn(GoogleGenAiChatOptions.builder().build());
         memory = MessageWindowChatMemory.builder().maxMessages(40).build();
-        ChatClient client = ChatClient.builder(chatModel)
-                .defaultAdvisors(MessageChatMemoryAdvisor.builder(memory).build())
-                .build();
+        ChatClient client = ChatClient.builder(chatModel).build();
         service = new ChatService(client, memory, new ChatErrorMapper(),
-                new ConversationRegistry(Clock.systemUTC()),
+                new ConversationRegistry(Clock.systemUTC()), new NativeThoughtClassifier(),
                 TestSettings.withReplyLimits(Duration.ofMillis(300), Duration.ofMillis(1000)));
     }
 
@@ -115,6 +112,10 @@ class ChatServiceFailureTest {
                 .verifyComplete();
     }
 
+    /**
+     * Memory is unchanged after a failed turn because a failed turn writes nothing: the service
+     * writes memory only after a reply completes normally (research R-3). Nothing is restored.
+     */
     @Test
     void failedTurnLeavesMemoryAsItWasBeforeTheTurn() {
         String conversation = UUID.randomUUID().toString();
@@ -124,6 +125,25 @@ class ChatServiceFailureTest {
 
         service.stream(conversation, "first question").blockLast();
         service.stream(conversation, "second question").blockLast();
+
+        List<String> texts = memory.get(conversation).stream().map(Message::getText).toList();
+        assertThat(texts).containsExactly("first question", "first answer");
+    }
+
+    /** A turn that times out writes nothing, so memory keeps only the earlier turn (FR-029). */
+    @Test
+    void timedOutTurnLeavesMemoryAsItWasBeforeTheTurn() {
+        String conversation = UUID.randomUUID().toString();
+        Sinks.Many<ChatResponse> silentModel = Sinks.many().unicast().onBackpressureBuffer();
+        when(chatModel.stream(any(Prompt.class))).thenReturn(
+                Flux.just(chunk("first answer")),
+                silentModel.asFlux());
+
+        service.stream(conversation, "first question").blockLast();
+        StepVerifier.create(service.stream(conversation, "second question"))
+                .assertNext(event -> assertThat(((ChatEvent.Failed) event).failure().code())
+                        .isEqualTo(ChatErrorCode.TIMEOUT))
+                .verifyComplete();
 
         List<String> texts = memory.get(conversation).stream().map(Message::getText).toList();
         assertThat(texts).containsExactly("first question", "first answer");

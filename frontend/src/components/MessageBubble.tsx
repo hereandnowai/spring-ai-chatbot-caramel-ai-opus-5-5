@@ -1,5 +1,6 @@
 import type { ChatMessage } from '../types/chat';
 import { ErrorBanner } from './ErrorBanner';
+import { ThinkingBubble } from './ThinkingBubble';
 
 interface Props {
   message: ChatMessage;
@@ -14,11 +15,23 @@ const LABELS: Record<ChatMessage['role'], string> = {
 
 export function MessageBubble({ message, onRetry }: Props) {
   const isStopped = message.status === 'failed' || message.status === 'interrupted';
+  const hasThinking = message.role === 'assistant' && Boolean(message.thinking);
+  // While only thinking streams, the thinking bubble is the one streaming indicator
+  // (spec clarification 1), so the empty answer body is not shown yet.
+  const hideAnswerBody = message.status === 'streaming' && message.content === '' && hasThinking;
 
   return (
     <article className={`bubble bubble--${message.role}`} data-status={message.status}>
       <header className="bubble__label">{LABELS[message.role]}</header>
-      {(message.content !== '' || message.status === 'streaming') && (
+      {hasThinking && (
+        <ThinkingBubble
+          text={message.thinking!}
+          status={message.thinkingStatus ?? 'streaming'}
+          startedAt={message.thinkingStartedAt}
+          endedAt={message.thinkingEndedAt}
+        />
+      )}
+      {!hideAnswerBody && (message.content !== '' || message.status === 'streaming') && (
         <p className="bubble__text">
           {message.content}
           {message.status === 'streaming' && (

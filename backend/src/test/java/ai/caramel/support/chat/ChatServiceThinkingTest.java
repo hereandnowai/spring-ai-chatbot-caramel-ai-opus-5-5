@@ -1,0 +1,161 @@
+package ai.caramel.support.chat;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.times;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+import ai.caramel.support.TestSettings;
+import ai.caramel.support.config.SupportProperties;
+import java.time.Clock;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import org.junit.jupiter.api.BeforeEach;
+import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.ai.chat.memory.ChatMemory;
+import org.springframework.ai.chat.memory.MessageWindowChatMemory;
+import org.springframework.ai.chat.messages.AssistantMessage;
+import org.springframework.ai.chat.messages.Message;
+import org.springframework.ai.chat.messages.UserMessage;
+import org.springframework.ai.chat.model.ChatModel;
+import org.springframework.ai.chat.model.ChatResponse;
+import org.springframework.ai.chat.model.Generation;
+import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
+import reactor.core.publisher.Flux;
+import reactor.test.StepVerifier;
+
+/**
+ * Thinking routing and memory rules of {@link ChatService} with a stub model (spec FR-001, FR-002,
+ * FR-004; SC-002; research R-2, R-3, R-10). Thinking streams as its own event and never reaches
+ * memory or the prompt of a later turn.
+ */
+class ChatServiceThinkingTest {
+
+    private ChatModel chatModel;
+    private ChatMemory memory;
+    private ChatClient client;
+    private ConversationRegistry registry;
+    private ChatService service;
+    private String conversation;
+
+    @BeforeEach
+    void setUp() {
+        chatModel = mock(ChatModel.class);
+        // Research R-4: the options must be GoogleGenAiChatOptions, not the generic ChatOptions.
+        when(chatModel.getOptions()).thenReturn(GoogleGenAiChatOptions.builder().build());
+        memory = MessageWindowChatMemory.builder().maxMessages(40).build();
+        client = ChatClient.builder(chatModel).defaultSystem("SYSTEM").build();
+        registry = new ConversationRegistry(Clock.systemUTC());
+        service = newService(TestSettings.defaults(), new NativeThoughtClassifier());
+        conversation = UUID.randomUUID().toString();
+    }
+
+    @Test
+    void thoughtAndAnswerInTheSameResponseGiveThinkingThenToken() {
+        ChatResponse both = new ChatResponse(List.of(
+                thoughtGeneration("t"), new Generation(new AssistantMessage("a"))));
+        when(chatModel.stream(any(Prompt.class))).thenReturn(Flux.just(both));
+
+        StepVerifier.create(service.stream(conversation, "q"))
+                .expectNext(new ChatEvent.Thinking("t"))
+                .expectNext(new ChatEvent.Token("a"))
+                .expectNext(new ChatEvent.Done())
+                .verifyComplete();
+    }
+
+    @Test
+    void thoughtAndAnswerInSeparateResponsesKeepTheirOrder() {
+        when(chatModel.stream(any(Prompt.class))).thenReturn(
+                Flux.just(thought("t1"), thought("t2"), answer("a1"), answer("a2")));
+
+        StepVerifier.create(service.stream(conversation, "q"))
+                .expectNext(new ChatEvent.Thinking("t1"))
+                .expectNext(new ChatEvent.Thinking("t2"))
+                .expectNext(new ChatEvent.Token("a1"))
+                .expectNext(new ChatEvent.Token("a2"))
+                .expectNext(new ChatEvent.Done())
+                .verifyComplete();
+    }
+
+    @Test
+    void thinkingAfterTheAnswerStaysThinking() {
+        when(chatModel.stream(any(Prompt.class))).thenReturn(
+                Flux.just(thought("t1"), answer("a1"), thought("t2")));
+
+        StepVerifier.create(service.stream(conversation, "q"))
+                .expectNext(new ChatEvent.Thinking("t1"))
+                .expectNext(new ChatEvent.Token("a1"))
+                .expectNext(new ChatEvent.Thinking("t2"))
+                .expectNext(new ChatEvent.Done())
+                .verifyComplete();
+    }
+
+    @Test
+    void memoryHoldsOnlyTheQuestionAndTheAnswer() {
+        when(chatModel.stream(any(Prompt.class))).thenReturn(
+                Flux.just(thought("SECRET-REASONING"), answer("The "), answer("answer")));
+
+        service.stream(conversation, "q").blockLast();
+
+        List<Message> stored = memory.get(conversation);
+        assertThat(stored).hasSize(2);
+        assertThat(stored.get(0)).isInstanceOf(UserMessage.class);
+        assertThat(stored.get(0).getText()).isEqualTo("q");
+        assertThat(stored.get(1)).isInstanceOf(AssistantMessage.class);
+        assertThat(stored.get(1).getText()).isEqualTo("The answer");
+        assertThat(stored).extracting(Message::getText).noneMatch(t -> t.contains("SECRET-REASONING"));
+    }
+
+    @Test
+    void thinkingOnlyReplyEndsWithDoneAndWritesNothing() {
+        when(chatModel.stream(any(Prompt.class))).thenReturn(Flux.just(thought("x")));
+
+        StepVerifier.create(service.stream(conversation, "q"))
+                .expectNext(new ChatEvent.Thinking("x"))
+                .expectNext(new ChatEvent.Done())
+                .verifyComplete();
+
+        assertThat(memory.get(conversation)).isEmpty();
+    }
+
+    @Test
+    void historyIsSentWithoutThinking() {
+        when(chatModel.stream(any(Prompt.class))).thenReturn(
+                Flux.just(thought("T1"), answer("a1")),
+                Flux.just(answer("a2")));
+
+        service.stream(conversation, "q1").blockLast();
+        service.stream(conversation, "q2").blockLast();
+
+        ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
+        verify(chatModel, times(2)).stream(prompts.capture());
+        List<String> second = prompts.getAllValues().get(1).getInstructions().stream()
+                .map(Message::getText)
+                .toList();
+        assertThat(second).containsExactly("SYSTEM", "q1", "a1", "q2");
+        assertThat(second).noneMatch(t -> t.contains("T1"));
+    }
+
+    private ChatService newService(SupportProperties props, ReplyPartClassifier classifier) {
+        return new ChatService(client, memory, new ChatErrorMapper(), registry, classifier, props);
+    }
+
+    private static ChatResponse answer(String text) {
+        return new ChatResponse(List.of(new Generation(new AssistantMessage(text))));
+    }
+
+    private static Generation thoughtGeneration(String text) {
+        return new Generation(AssistantMessage.builder()
+                .content(text).properties(Map.of("isThought", true)).build());
+    }
+
+    private static ChatResponse thought(String text) {
+        return new ChatResponse(List.of(thoughtGeneration(text)));
+    }
+}

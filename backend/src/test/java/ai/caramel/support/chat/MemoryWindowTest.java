@@ -5,6 +5,7 @@ import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
 import java.util.List;
+import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
@@ -14,8 +15,8 @@ import org.springframework.ai.chat.messages.Message;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.model.ChatResponse;
 import org.springframework.ai.chat.model.Generation;
-import org.springframework.ai.chat.prompt.ChatOptions;
 import org.springframework.ai.chat.prompt.Prompt;
+import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
@@ -40,8 +41,10 @@ class MemoryWindowTest {
 
     @BeforeEach
     void stubModel() {
-        when(chatModel.getOptions()).thenReturn(ChatOptions.builder().build());
-        when(chatModel.stream(any(Prompt.class))).thenReturn(Flux.just(chunk("ok")));
+        when(chatModel.getOptions()).thenReturn(GoogleGenAiChatOptions.builder().build());
+        // A fresh flux per call. Each reply carries a thought, which must never reach memory.
+        when(chatModel.stream(any(Prompt.class)))
+                .thenAnswer(inv -> Flux.just(thought("REASONING"), answer("ok")));
     }
 
     @Test
@@ -54,6 +57,9 @@ class MemoryWindowTest {
         List<String> texts = texts(conversation);
         assertThat(texts).contains("question 1");
         assertThat(texts).hasSizeLessThanOrEqualTo(40);
+        assertThat(texts).noneMatch(t -> t.contains("REASONING"));
+        // Whole turns: the user message is followed by the answer only.
+        assertThat(texts.subList(0, 2)).containsExactly("question 1", "ok");
     }
 
     @Test
@@ -67,13 +73,23 @@ class MemoryWindowTest {
         assertThat(texts).hasSizeLessThanOrEqualTo(40);
         assertThat(texts).doesNotContain("question 1");
         assertThat(texts).contains("question 25");
+        assertThat(texts).noneMatch(t -> t.contains("REASONING"));
     }
 
     private List<String> texts(String conversation) {
         return chatMemory.get(conversation).stream().map(Message::getText).toList();
     }
 
-    private static ChatResponse chunk(String text) {
+    private static ChatResponse answer(String text) {
         return new ChatResponse(List.of(new Generation(new AssistantMessage(text))));
+    }
+
+    private static Generation thoughtGeneration(String text) {
+        return new Generation(AssistantMessage.builder()
+                .content(text).properties(Map.of("isThought", true)).build());
+    }
+
+    private static ChatResponse thought(String text) {
+        return new ChatResponse(List.of(thoughtGeneration(text)));
     }
 }
