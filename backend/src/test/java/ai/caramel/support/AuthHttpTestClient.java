@@ -116,6 +116,40 @@ public final class AuthHttpTestClient {
         return new Cookies(null, token);
     }
 
+    /**
+     * Signs up as a browser would: visitor cookies first, then the JSON body with the
+     * {@code X-XSRF-TOKEN} header. Asserts a {@code 2xx} and returns the session and the rotated token.
+     */
+    public Cookies register(String email, String password) throws IOException, InterruptedException {
+        return signIn("/api/auth/register", email, password);
+    }
+
+    /** Signs in as a browser would. Asserts a {@code 2xx} and returns the new session and token. */
+    public Cookies login(String email, String password) throws IOException, InterruptedException {
+        return signIn("/api/auth/login", email, password);
+    }
+
+    /** {@code POST /api/auth/logout} with these cookies and the {@code X-XSRF-TOKEN} header. */
+    public Response logout(Cookies c) throws IOException, InterruptedException {
+        return send(request("/api/auth/logout", c, true).POST(HttpRequest.BodyPublishers.noBody()));
+    }
+
+    private Cookies signIn(String path, String email, String password)
+            throws IOException, InterruptedException {
+        String json = "{\"email\":\"" + email + "\",\"password\":\"" + password + "\"}";
+        Response response = postJson(path, json, visitorCookies(), true);
+        if (response.status() < 200 || response.status() > 299) {
+            // The body is a fixed ApiError; the password is never echoed.
+            throw new AssertionError(path + " answered " + response.status());
+        }
+        String session = response.cookie("JSESSIONID")
+                .orElseThrow(() -> new AssertionError(path + " set no JSESSIONID cookie"));
+        String token = response.cookie("XSRF-TOKEN")
+                .filter(value -> !value.isEmpty())
+                .orElseThrow(() -> new AssertionError(path + " set no new XSRF-TOKEN cookie"));
+        return new Cookies(session, token);
+    }
+
     private HttpRequest.Builder request(String path, Cookies cookies, boolean sendXsrfHeader) {
         HttpRequest.Builder builder = HttpRequest.newBuilder(URI.create("http://localhost:" + port + path))
                 .timeout(TIMEOUT)

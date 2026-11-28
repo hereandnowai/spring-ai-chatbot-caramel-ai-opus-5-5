@@ -1,15 +1,27 @@
-import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react';
+import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState } from 'react';
 import type { ReactNode } from 'react';
 import type { AuthUser } from '../types/auth';
-import { me, register } from './authClient';
+import { login, logout, me, register } from './authClient';
 
 export type AuthStatus = 'loading' | 'signedOut' | 'signedIn';
+
+/** Work to finish before sign-out, such as the chat's best-effort `DELETE` (research A-18). */
+export type BeforeSignOut = () => Promise<unknown> | void;
 
 export interface AuthState {
   status: AuthStatus;
   user: AuthUser | null;
   /** Creates an account and signs in. Re-throws the client error so the form can show it. */
   signUp: (email: string, password: string) => Promise<void>;
+  /** Signs in. Re-throws the client error so the form can show it. */
+  signIn: (email: string, password: string) => Promise<void>;
+  /**
+   * Runs the registered before-sign-out callback (its errors are ignored), ends the session on the
+   * server, and is `signedOut` afterwards even when the server call fails.
+   */
+  signOut: () => Promise<void>;
+  /** Registers the callback `signOut` awaits first. Returns a function that unregisters it. */
+  registerBeforeSignOut: (fn: BeforeSignOut) => () => void;
 }
 
 const AuthContext = createContext<AuthState | null>(null);
@@ -49,7 +61,42 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     setStatus('signedIn');
   }, []);
 
-  const value = useMemo<AuthState>(() => ({ status, user, signUp }), [status, user, signUp]);
+  const signIn = useCallback(async (email: string, password: string) => {
+    const signedIn = await login(email, password);
+    setUser(signedIn);
+    setStatus('signedIn');
+  }, []);
+
+  const beforeSignOut = useRef<BeforeSignOut | null>(null);
+
+  const registerBeforeSignOut = useCallback((fn: BeforeSignOut) => {
+    beforeSignOut.current = fn;
+    return () => {
+      if (beforeSignOut.current === fn) {
+        beforeSignOut.current = null;
+      }
+    };
+  }, []);
+
+  const signOut = useCallback(async () => {
+    try {
+      await beforeSignOut.current?.();
+    } catch {
+      // Best effort: sign-out must not depend on the chat clean-up.
+    }
+    try {
+      await logout();
+    } catch {
+      // The user asked to leave; the screen signs out even if the server could not be told.
+    }
+    setUser(null);
+    setStatus('signedOut');
+  }, []);
+
+  const value = useMemo<AuthState>(
+    () => ({ status, user, signUp, signIn, signOut, registerBeforeSignOut }),
+    [status, user, signUp, signIn, signOut, registerBeforeSignOut],
+  );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }
 

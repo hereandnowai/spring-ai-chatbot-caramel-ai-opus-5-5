@@ -37,6 +37,19 @@ public class AuthController {
         return ResponseEntity.status(HttpStatus.CREATED).body(MeResponse.of(user));
     }
 
+    /**
+     * Signs a returning user in: {@code 200} with the user, a new session ID, and a new CSRF token.
+     * A wrong password and an unknown email both get {@code 401 INVALID_CREDENTIALS}.
+     */
+    @PostMapping("/login")
+    public MeResponse login(@RequestBody LoginRequest body,
+                            HttpServletRequest request,
+                            HttpServletResponse response) {
+        AuthenticatedUser user = authService.login(body.email(), body.password());
+        sessionSignIn.signIn(user, request, response);
+        return MeResponse.of(user);
+    }
+
     /** The signed-in user. A visitor never reaches this: the chain answers {@code 401}. */
     @GetMapping("/me")
     public MeResponse me(@AuthenticationPrincipal AuthenticatedUser user) {

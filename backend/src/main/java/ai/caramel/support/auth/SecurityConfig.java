@@ -4,10 +4,12 @@ import jakarta.servlet.DispatcherType;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
+import org.springframework.http.HttpStatus;
 import org.springframework.security.config.annotation.web.builders.HttpSecurity;
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity;
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
+import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import tools.jackson.databind.ObjectMapper;
@@ -16,7 +18,10 @@ import tools.jackson.databind.ObjectMapper;
  * The security filter chain (research A-5, A-6, A-13, A-14).
  *
  * <ul>
- *   <li>Sign-up and sign-in are public. Every other path needs an authenticated session.</li>
+ *   <li>Sign-up, sign-in, and sign-out are public. Every other path needs an authenticated
+ *       session.</li>
+ *   <li>Sign-out invalidates the session, clears the context and the CSRF token, and answers
+ *       {@code 204}, with or without a session, so it is idempotent.</li>
  *   <li>Async and error dispatches are permitted: the request was authorized at its first
  *       dispatch, so a reply that started while signed in can finish.</li>
  *   <li>CSRF uses the SPA pattern: a script-readable {@code XSRF-TOKEN} cookie, echoed in an
@@ -50,14 +55,21 @@ public class SecurityConfig {
                 .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
-                        .requestMatchers(HttpMethod.POST, "/api/auth/register", "/api/auth/login").permitAll()
+                        .requestMatchers(HttpMethod.POST,
+                                "/api/auth/register", "/api/auth/login", "/api/auth/logout").permitAll()
                         .anyRequest().authenticated())
                 .exceptionHandling(exceptions -> exceptions
                         .authenticationEntryPoint(entryPoint)
                         .accessDeniedHandler(accessDeniedHandler))
                 .formLogin(AbstractHttpConfigurer::disable)
                 .httpBasic(AbstractHttpConfigurer::disable)
-                .logout(AbstractHttpConfigurer::disable)
+                // The CSRF logout handler is added by default and clears the XSRF-TOKEN cookie.
+                .logout(logout -> logout
+                        .logoutUrl("/api/auth/logout")
+                        .invalidateHttpSession(true)
+                        .clearAuthentication(true)
+                        .deleteCookies("JSESSIONID")
+                        .logoutSuccessHandler(new HttpStatusReturningLogoutSuccessHandler(HttpStatus.NO_CONTENT)))
                 // A visitor's 401 must not create a session to remember the refused request.
                 .requestCache(cache -> cache.disable());
         return http.build();

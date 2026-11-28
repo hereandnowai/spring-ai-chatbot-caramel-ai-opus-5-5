@@ -34,15 +34,66 @@ const FALLBACK_TEXT: Partial<Record<AuthErrorCode, string>> = {
 
 /** Creates an account and signs it in. Resolves with the new user on `201`. */
 export async function register(email: string, password: string): Promise<AuthUser> {
-  const response = await send('/api/auth/register', {
+  return postCredentials('/api/auth/register', email, password);
+}
+
+/**
+ * Signs a returning user in. Resolves with the user on `200`. A wrong password and an unknown
+ * email both throw {@link AuthApiError} with `INVALID_CREDENTIALS`.
+ */
+export async function login(email: string, password: string): Promise<AuthUser> {
+  return postCredentials('/api/auth/login', email, password);
+}
+
+/** Ends the session on the server. Resolves on `204`; the call is idempotent. */
+export async function logout(): Promise<void> {
+  const response = await postWithCsrfRetry('/api/auth/logout', () => ({
+    method: 'POST',
+    headers: { ...xsrfHeaders() },
+  }));
+  if (!response.ok) {
+    throw new AuthApiError(response.status, await readError(response));
+  }
+}
+
+async function postCredentials(url: string, email: string, password: string): Promise<AuthUser> {
+  const response = await postWithCsrfRetry(url, () => ({
     method: 'POST',
     headers: { 'Content-Type': 'application/json', ...xsrfHeaders() },
     body: JSON.stringify({ email, password }),
-  });
+  }));
   if (!response.ok) {
     throw new AuthApiError(response.status, await readError(response));
   }
   return readUser(response);
+}
+
+/**
+ * Sends a `POST`. On `403 CSRF_INVALID`, it calls `GET /api/auth/me` once so the server sets a
+ * fresh `XSRF-TOKEN` cookie, then retries once with the new header (research A-5). The request is
+ * rebuilt for the retry, so the header is read from the cookie again. A second `403` is returned
+ * as it is.
+ */
+async function postWithCsrfRetry(url: string, buildInit: () => RequestInit): Promise<Response> {
+  const response = await send(url, buildInit());
+  if (response.status !== 403 || !(await isCsrfInvalid(response))) {
+    return response;
+  }
+  try {
+    await send('/api/auth/me', { method: 'GET' });
+  } catch {
+    // The refresh is best effort; the retry below reports the real outcome.
+  }
+  return send(url, buildInit());
+}
+
+async function isCsrfInvalid(response: Response): Promise<boolean> {
+  try {
+    const body = (await response.clone().json()) as Partial<AuthErrorBody>;
+    return body.code === 'CSRF_INVALID';
+  } catch {
+    return false;
+  }
 }
 
 /**

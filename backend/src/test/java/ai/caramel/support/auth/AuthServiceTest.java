@@ -15,10 +15,17 @@ import java.text.Normalizer;
 import java.util.Optional;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.NullAndEmptySource;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.mockito.ArgumentCaptor;
 import org.springframework.dao.DuplicateKeyException;
 import org.springframework.jdbc.CannotGetJdbcConnectionException;
 import org.springframework.security.authentication.AuthenticationManager;
+import org.springframework.security.authentication.BadCredentialsException;
+import org.springframework.security.authentication.InternalAuthenticationServiceException;
+import org.springframework.security.authentication.UsernamePasswordAuthenticationToken;
+import org.springframework.security.core.Authentication;
 import org.springframework.security.crypto.password.PasswordEncoder;
 
 /** FR-001 to FR-006: the sign-up rules, with the database and the encoder mocked. */
@@ -109,5 +116,63 @@ class AuthServiceTest {
         verify(encoder).encode(normalized);
         assertThat(id.getValue().version()).isEqualTo(4);
         assertThat(user).isEqualTo(new AuthenticatedUser(id.getValue(), "ana@example.com"));
+    }
+    // --- login (FR-007, FR-008) ---
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "   ")
+    void loginWithNullOrBlankEmailIsInvalidRequest(String email) {
+        assertThatThrownBy(() -> service.login(email, GOOD_PASSWORD))
+                .isInstanceOfSatisfying(AuthException.class,
+                        e -> assertThat(e.code()).isEqualTo(AuthErrorCode.INVALID_REQUEST));
+        verify(authenticationManager, never()).authenticate(any());
+    }
+
+    @ParameterizedTest
+    @NullAndEmptySource
+    @ValueSource(strings = "   ")
+    void loginWithNullOrBlankPasswordIsInvalidRequest(String password) {
+        assertThatThrownBy(() -> service.login("ana@example.com", password))
+                .isInstanceOfSatisfying(AuthException.class,
+                        e -> assertThat(e.code()).isEqualTo(AuthErrorCode.INVALID_REQUEST));
+        verify(authenticationManager, never()).authenticate(any());
+    }
+
+    @Test
+    void badCredentialsAreInvalidCredentials() {
+        when(authenticationManager.authenticate(any()))
+                .thenThrow(new BadCredentialsException("Bad credentials"));
+        assertThatThrownBy(() -> service.login("ana@example.com", GOOD_PASSWORD))
+                .isInstanceOfSatisfying(AuthException.class,
+                        e -> assertThat(e.code()).isEqualTo(AuthErrorCode.INVALID_CREDENTIALS));
+    }
+
+    @Test
+    void databaseDownDuringSignInIsServiceUnavailable() {
+        when(authenticationManager.authenticate(any())).thenThrow(new InternalAuthenticationServiceException(
+                "lookup failed", new CannotGetJdbcConnectionException("down")));
+        assertThatThrownBy(() -> service.login("ana@example.com", GOOD_PASSWORD))
+                .isInstanceOfSatisfying(AuthException.class,
+                        e -> assertThat(e.code()).isEqualTo(AuthErrorCode.SERVICE_UNAVAILABLE));
+    }
+
+    @Test
+    void loginPassesTheTrimmedLowercaseEmailAndTheNormalizedPassword() {
+        String password = "ﬁne-tuned-model-①②";
+        String normalized = Normalizer.normalize(password, Normalizer.Form.NFKC);
+        UUID id = UUID.randomUUID();
+        Authentication result = UsernamePasswordAuthenticationToken.authenticated(
+                id.toString(), null, java.util.List.of());
+        when(authenticationManager.authenticate(any())).thenReturn(result);
+
+        AuthenticatedUser user = service.login("  Ana@Example.COM ", password);
+
+        ArgumentCaptor<Authentication> request = ArgumentCaptor.forClass(Authentication.class);
+        verify(authenticationManager).authenticate(request.capture());
+        assertThat(request.getValue().getPrincipal()).isEqualTo("ana@example.com");
+        assertThat(request.getValue().getCredentials()).isEqualTo(normalized);
+        assertThat(request.getValue().isAuthenticated()).isFalse();
+        assertThat(user).isEqualTo(new AuthenticatedUser(id, "ana@example.com"));
     }
 }

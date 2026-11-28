@@ -1,7 +1,6 @@
-import { useState } from 'react';
 import { AuthProvider, useAuth } from './auth/AuthProvider';
+import { AuthScreen } from './components/AuthScreen';
 import { ChatWindow } from './components/ChatWindow';
-import { SignUpForm } from './components/SignUpForm';
 
 export default function App() {
   return (
@@ -11,10 +10,9 @@ export default function App() {
   );
 }
 
-/** Chooses the screen from the session state (research A-18): check, sign-up, or chat. */
+/** Chooses the screen from the session state (research A-18): check, sign-in or sign-up, or chat. */
 function Screen() {
-  const { status, signUp } = useAuth();
-  const [email, setEmail] = useState('');
+  const { status } = useAuth();
 
   if (status === 'signedIn') {
     return <ChatWindow />;
@@ -28,8 +26,7 @@ function Screen() {
       {status === 'loading' ? (
         <p className="bubble__note">Checking your session…</p>
       ) : (
-        // Sign-in arrives with the auth screen (US2); until then the switch has nowhere to go.
-        <SignUpForm email={email} onEmailChange={setEmail} onSubmit={signUp} onSwitch={() => {}} />
+        <AuthScreen />
       )}
     </main>
   );
