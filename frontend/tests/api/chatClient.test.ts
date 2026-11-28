@@ -147,3 +147,47 @@ describe('chatClient session expiry and CSRF refresh (FR-015, research A-5, A-18
     expect((error as ChatApiError).code).toBe('CSRF_INVALID');
   });
 });
+
+describe('chatClient conversation ownership (FR-019, chat-api-auth-changes.md)', () => {
+  beforeEach(() => {
+    fetchMock.mockReset();
+    vi.stubGlobal('fetch', fetchMock);
+    document.cookie = 'XSRF-TOKEN=tok-1';
+  });
+
+  afterEach(() => {
+    vi.unstubAllGlobals();
+    document.cookie = 'XSRF-TOKEN=; expires=Thu, 01 Jan 1970 00:00:00 GMT; path=/';
+  });
+
+  it('a 404 on POST /api/chat throws ChatApiError CONVERSATION_NOT_FOUND before any event', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(404, {
+        code: 'CONVERSATION_NOT_FOUND',
+        message: 'This conversation is no longer available. Please start a new chat.',
+      }),
+    );
+    const onEvent = vi.fn();
+
+    const error = await streamChat({ conversationId: 'c-1', message: 'hi', onEvent }).catch((e: unknown) => e);
+
+    expect(error).toBeInstanceOf(ChatApiError);
+    expect((error as ChatApiError).code).toBe('CONVERSATION_NOT_FOUND');
+    expect((error as ChatApiError).message).toBe(
+      'This conversation is no longer available. Please start a new chat.',
+    );
+    expect(onEvent).not.toHaveBeenCalled();
+  });
+
+  it('a 404 on DELETE makes clearConversation resolve without throwing', async () => {
+    fetchMock.mockResolvedValue(
+      jsonResponse(404, {
+        code: 'CONVERSATION_NOT_FOUND',
+        message: 'This conversation is no longer available. Please start a new chat.',
+      }),
+    );
+
+    await expect(clearConversation('c-2')).resolves.toBeUndefined();
+    expect(fetchMock).toHaveBeenCalledTimes(1);
+  });
+});

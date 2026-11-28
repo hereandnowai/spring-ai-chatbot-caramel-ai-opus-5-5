@@ -3,6 +3,7 @@ package ai.caramel.support.web;
 import ai.caramel.support.chat.ChatErrorCode;
 import ai.caramel.support.chat.ChatFailureException;
 import ai.caramel.support.chat.ConversationBusyException;
+import ai.caramel.support.chat.ConversationNotFoundException;
 import jakarta.validation.ConstraintViolationException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -50,6 +51,15 @@ public class GlobalExceptionHandler {
     }
 
     /**
+     * An unknown conversation and another user's conversation get the same 404 body, so a caller
+     * cannot tell them apart (research A-10).
+     */
+    @ExceptionHandler(ConversationNotFoundException.class)
+    ResponseEntity<ApiError> conversationNotFound() {
+        return error(HttpStatus.NOT_FOUND, ChatErrorCode.CONVERSATION_NOT_FOUND);
+    }
+
+    /**
      * Security failures belong to the filter chain's JSON entry point and access-denied handler.
      * Re-throwing keeps the catch-all below from turning a 401 or 403 into a 500.
      */
@@ -74,6 +84,7 @@ public class GlobalExceptionHandler {
             case INVALID_REQUEST -> HttpStatus.BAD_REQUEST;
             case RATE_LIMITED -> HttpStatus.TOO_MANY_REQUESTS;
             case CONVERSATION_BUSY -> HttpStatus.CONFLICT;
+            case CONVERSATION_NOT_FOUND -> HttpStatus.NOT_FOUND;
             case PROVIDER_UNAVAILABLE, PROVIDER_RATE_LIMITED -> HttpStatus.SERVICE_UNAVAILABLE;
             case TIMEOUT -> HttpStatus.GATEWAY_TIMEOUT;
             case INTERNAL_ERROR -> HttpStatus.INTERNAL_SERVER_ERROR;

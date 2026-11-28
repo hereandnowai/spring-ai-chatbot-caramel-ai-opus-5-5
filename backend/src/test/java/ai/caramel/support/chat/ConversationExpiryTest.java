@@ -28,25 +28,25 @@ class ConversationExpiryTest {
 
     @Test
     void idleConversationIsClearedAndAConversationWithATurnInFlightIsKept() {
-        registry.tryBeginTurn("idle");
+        registry.tryBeginTurn("u", "idle");
         registry.endTurn("idle");
         clock.advance(Duration.ofHours(3));
-        registry.tryBeginTurn("active"); // still streaming
+        registry.tryBeginTurn("u", "active"); // still streaming
 
         task.expireIdleConversations();
 
-        verify(chatService).clear("idle");
-        verify(chatService, never()).clear("active");
+        verify(chatService).clear("u", "idle");
+        verify(chatService, never()).clear("u", "active");
     }
 
     @Test
     void recentlyUsedConversationIsKept() {
-        registry.tryBeginTurn("recent");
+        registry.tryBeginTurn("u", "recent");
         registry.endTurn("recent");
         clock.advance(Duration.ofHours(1));
 
         task.expireIdleConversations();
 
-        verify(chatService, never()).clear("recent");
+        verify(chatService, never()).clear("u", "recent");
     }
 }

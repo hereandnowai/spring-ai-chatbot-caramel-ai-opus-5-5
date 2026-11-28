@@ -1,6 +1,6 @@
 import { act, renderHook, waitFor } from '@testing-library/react';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
-import { ChatApiError, streamChat } from '../../src/api/chatClient';
+import { ChatApiError, clearConversation, streamChat } from '../../src/api/chatClient';
 import { useChat } from '../../src/hooks/useChat';
 
 vi.mock('../../src/api/chatClient', async (importOriginal) => {
@@ -11,6 +11,7 @@ vi.mock('../../src/api/chatClient', async (importOriginal) => {
 describe('useChat failures and retry', () => {
   beforeEach(() => {
     vi.mocked(streamChat).mockReset();
+    vi.mocked(clearConversation).mockReset();
   });
 
   it('marks a reply that timed out after some tokens as interrupted, keeping the partial text', async () => {
@@ -101,5 +102,50 @@ describe('useChat failures and retry', () => {
     });
 
     expect(streamChat).toHaveBeenCalledTimes(1);
+  });
+
+  it('shows the not-found message as a failed reply when the conversation belongs to someone else (FR-019)', async () => {
+    vi.mocked(streamChat).mockRejectedValue(
+      new ChatApiError({
+        code: 'CONVERSATION_NOT_FOUND',
+        message: 'This conversation is no longer available. Please start a new chat.',
+      }),
+    );
+
+    const { result } = renderHook(() => useChat());
+    await act(async () => {
+      await result.current.send('hello again');
+    });
+
+    const reply = result.current.messages[1];
+    expect(reply?.status).toBe('failed');
+    expect(reply?.error?.code).toBe('CONVERSATION_NOT_FOUND');
+    expect(reply?.error?.message).toBe('This conversation is no longer available. Please start a new chat.');
+  });
+
+  it('New chat still resets when the server answers 404 to the delete (FR-019)', async () => {
+    vi.mocked(streamChat).mockRejectedValue(
+      new ChatApiError({
+        code: 'CONVERSATION_NOT_FOUND',
+        message: 'This conversation is no longer available. Please start a new chat.',
+      }),
+    );
+    // clearConversation swallows the 404 and resolves (see chatClient.test.ts).
+    vi.mocked(clearConversation).mockResolvedValue(undefined);
+
+    const { result } = renderHook(() => useChat());
+    await act(async () => {
+      await result.current.send('hello again');
+    });
+    const oldId = result.current.conversationId;
+
+    act(() => {
+      result.current.reset();
+    });
+
+    expect(clearConversation).toHaveBeenCalledWith(oldId);
+    expect(result.current.messages).toHaveLength(0);
+    expect(result.current.phase).toBe('idle');
+    expect(result.current.conversationId).not.toBe(oldId);
   });
 });

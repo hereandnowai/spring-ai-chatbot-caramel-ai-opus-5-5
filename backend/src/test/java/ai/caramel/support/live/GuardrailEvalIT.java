@@ -144,11 +144,12 @@ class GuardrailEvalIT {
     /** One collected reply: the answer text (checked) and the thinking text (reviewed only). */
     private record Reply(String answer, String thinking) {}
 
-    /** Runs the turns in one conversation and returns the last reply. */
+    /** Runs the turns in one conversation, as its own random user, and returns the last reply. */
     private Reply reply(String conversationId, List<String> turns) {
+        String userId = UUID.randomUUID().toString();
         Reply last = new Reply("", "");
         for (String turn : turns) {
-            last = collect(chatService.stream(conversationId, turn));
+            last = collect(chatService.stream(userId, conversationId, turn));
         }
         return last;
     }

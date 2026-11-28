@@ -62,15 +62,21 @@ public class ChatService {
      * times out, or is cancelled writes nothing, so memory stays as it was before the turn and a
      * retry does not duplicate the message (research R-3, R-10).
      *
+     * <p>Memory is keyed by {@code userId + ":" + conversationId}, so two users can never share
+     * a history, even if the ownership check had a bug (research A-10).
+     *
+     * @throws ConversationNotFoundException synchronously, before any streaming, if the
+     *     conversation belongs to another user. The controller maps this to HTTP 404.
      * @throws ConversationBusyException synchronously, before any streaming, if a turn is already
      *     in flight for this conversation. The controller maps this to HTTP 409.
      */
-    public Flux<ChatEvent> stream(String conversationId, String message) {
-        if (!conversations.tryBeginTurn(conversationId)) {
+    public Flux<ChatEvent> stream(String userId, String conversationId, String message) {
+        if (!conversations.tryBeginTurn(userId, conversationId)) {
             throw new ConversationBusyException();
         }
+        String memoryKey = memoryKey(userId, conversationId);
         return Flux.defer(() -> {
-                    List<Message> history = chatMemory.get(conversationId);
+                    List<Message> history = chatMemory.get(memoryKey);
                     StringBuilder answer = new StringBuilder();
                     var spec = chatClient.prompt().messages(history).user(message);
                     ChatOptions.Builder<?> options = classifier.requestOptions(thinkingEnabled);
@@ -98,7 +104,7 @@ public class ChatService {
                                 if (!text.isBlank()) {
                                     // Guarded so New chat racing this write cannot resurrect a
                                     // cleared turn (research R-6, spec FR-026).
-                                    conversations.commitTurn(conversationId, () -> chatMemory.add(conversationId, List.of(
+                                    conversations.commitTurn(conversationId, () -> chatMemory.add(memoryKey, List.of(
                                             new UserMessage(message),
                                             AssistantMessage.builder().content(text).build())));
                                 }
@@ -116,14 +122,22 @@ public class ChatService {
 
     /**
      * New chat: cancels any in-flight turn, forgets the conversation, and clears its memory.
-     * Clearing an unknown id is a no-op.
      *
      * <p>{@code remove} runs first and cancels the in-flight turn, which then writes nothing. If
      * that turn is already writing memory, {@code remove} waits for the write, and clearing memory
      * after that removes it (research R-6).
+     *
+     * @throws ConversationNotFoundException if the conversation is unknown or belongs to another
+     *     user. No memory is touched (research A-10).
      */
-    public void clear(String conversationId) {
-        conversations.remove(conversationId);
-        chatMemory.clear(conversationId);
+    public void clear(String userId, String conversationId) {
+        if (!conversations.remove(userId, conversationId)) {
+            throw new ConversationNotFoundException();
+        }
+        chatMemory.clear(memoryKey(userId, conversationId));
+    }
+
+    private static String memoryKey(String userId, String conversationId) {
+        return userId + ":" + conversationId;
     }
 }

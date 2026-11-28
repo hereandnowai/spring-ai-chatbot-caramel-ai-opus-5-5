@@ -33,6 +33,8 @@ import reactor.core.publisher.Flux;
 @Import(TestcontainersConfiguration.class)
 class MemoryWindowTest {
 
+    private static final String USER = "user-1";
+
     @Autowired
     private ChatService chatService;
 
@@ -54,7 +56,7 @@ class MemoryWindowTest {
     void firstTurnStaysInTheWindowAfterTwelveTurns() {
         String conversation = UUID.randomUUID().toString();
         for (int turn = 1; turn <= 12; turn++) {
-            chatService.stream(conversation, "question " + turn).blockLast();
+            chatService.stream(USER, conversation, "question " + turn).blockLast();
         }
 
         List<String> texts = texts(conversation);
@@ -69,7 +71,7 @@ class MemoryWindowTest {
     void oldestWholeTurnsAreEvictedWhenTheWindowIsFull() {
         String conversation = UUID.randomUUID().toString();
         for (int turn = 1; turn <= 25; turn++) {
-            chatService.stream(conversation, "question " + turn).blockLast();
+            chatService.stream(USER, conversation, "question " + turn).blockLast();
         }
 
         List<String> texts = texts(conversation);
@@ -80,7 +82,7 @@ class MemoryWindowTest {
     }
 
     private List<String> texts(String conversation) {
-        return chatMemory.get(conversation).stream().map(Message::getText).toList();
+        return chatMemory.get(USER + ":" + conversation).stream().map(Message::getText).toList();
     }
 
     private static ChatResponse answer(String text) {

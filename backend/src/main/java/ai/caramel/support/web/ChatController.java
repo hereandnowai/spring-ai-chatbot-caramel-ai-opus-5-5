@@ -6,6 +6,7 @@ import ai.caramel.support.chat.ChatFailureException;
 import ai.caramel.support.chat.ChatService;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Pattern;
+import java.security.Principal;
 import java.util.EnumSet;
 import java.util.Set;
 import org.springframework.http.MediaType;
@@ -45,10 +46,14 @@ public class ChatController {
      * A provider failure that happens before the first event is reported as an HTTP 503 with an
      * {@link ApiError} body, because no bytes have been sent yet. Any other failure, and any failure
      * after the first event, is an in-stream {@code error} event (research R-12).
+     *
+     * <p>The user ID is read from the plain servlet {@link Principal} on the request thread, so
+     * the reactive pipeline never depends on a thread-bound security context (research A-14).
      */
     @PostMapping(produces = MediaType.TEXT_EVENT_STREAM_VALUE)
-    public Flux<ServerSentEvent<String>> chat(@Valid @RequestBody ChatRequest request) {
-        return chatService.stream(request.conversationId(), request.message())
+    public Flux<ServerSentEvent<String>> chat(Principal principal, @Valid @RequestBody ChatRequest request) {
+        String userId = principal.getName();
+        return chatService.stream(userId, request.conversationId(), request.message())
                 .<ServerSentEvent<String>>switchOnFirst((first, events) -> {
                     if (first.hasValue() && first.get() instanceof ChatEvent.Failed failed
                             && PRE_STREAM_FAILURES.contains(failed.failure().code())) {
@@ -60,12 +65,14 @@ public class ChatController {
 
     /**
      * New chat: cancels any in-flight reply, clears the conversation's memory, and returns 204.
-     * An unknown id is also 204, because clearing it is a no-op (contracts/chat-api.openapi.yaml).
+     * An unknown or foreign id is 404, with the same body for both, so a caller cannot tell them
+     * apart (specs/002-user-auth/contracts/chat-api-auth-changes.md).
      */
     @DeleteMapping("/{conversationId}")
     public ResponseEntity<Void> clear(
+            Principal principal,
             @PathVariable @Pattern(regexp = ChatRequest.CONVERSATION_ID_REGEX) String conversationId) {
-        chatService.clear(conversationId);
+        chatService.clear(principal.getName(), conversationId);
         return ResponseEntity.noContent().build();
     }
 

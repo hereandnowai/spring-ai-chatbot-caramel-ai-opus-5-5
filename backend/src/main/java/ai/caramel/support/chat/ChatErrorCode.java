@@ -16,6 +16,9 @@ public enum ChatErrorCode {
     CONVERSATION_BUSY(
             "A reply is still in progress. Please wait for it to finish.",
             true),
+    CONVERSATION_NOT_FOUND(
+            "This conversation is no longer available. Please start a new chat.",
+            false),
     PROVIDER_UNAVAILABLE(
             "The assistant is temporarily unavailable. Please try again shortly.",
             true),

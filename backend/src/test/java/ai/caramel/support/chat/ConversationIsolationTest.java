@@ -35,6 +35,8 @@ import reactor.core.publisher.Flux;
 @Import(TestcontainersConfiguration.class)
 class ConversationIsolationTest {
 
+    private static final String USER = "user-1";
+
     @Autowired
     private ChatService chatService;
 
@@ -58,8 +60,8 @@ class ConversationIsolationTest {
         String first = UUID.randomUUID().toString();
         String second = UUID.randomUUID().toString();
 
-        chatService.stream(first, "alpha-question").blockLast();
-        chatService.stream(second, "beta-question").blockLast();
+        chatService.stream(USER, first, "alpha-question").blockLast();
+        chatService.stream(USER, second, "beta-question").blockLast();
 
         ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
         verify(chatModel, times(2)).stream(prompts.capture());
@@ -71,12 +73,12 @@ class ConversationIsolationTest {
         assertThat(sentToModelForSecond).noneMatch(text -> text.contains("reply-from-a"));
         assertThat(sentToModelForSecond).noneMatch(text -> text.contains("thought-from-a"));
 
-        assertThat(chatMemory.get(second)).extracting(Message::getText)
+        assertThat(chatMemory.get(USER + ":" + second)).extracting(Message::getText)
                 .noneMatch(text -> text.contains("alpha-question") || text.contains("reply-from-a"));
         // The second conversation's own reply is recorded, so its memory is not empty.
-        assertThat(chatMemory.get(second)).extracting(Message::getText).contains("reply-from-b");
+        assertThat(chatMemory.get(USER + ":" + second)).extracting(Message::getText).contains("reply-from-b");
         // Memory is written by the service: the question and the answer only, never the thought.
-        assertThat(chatMemory.get(second)).extracting(Message::getText)
+        assertThat(chatMemory.get(USER + ":" + second)).extracting(Message::getText)
                 .containsExactly("beta-question", "reply-from-b");
     }
 

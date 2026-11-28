@@ -24,7 +24,7 @@ class ConversationRegistryCommitTest {
 
     @Test
     void runsTheWriteWhileTheTurnIsInFlight() {
-        registry.tryBeginTurn("c");
+        registry.tryBeginTurn("u", "c");
         AtomicBoolean ran = new AtomicBoolean(false);
 
         boolean committed = registry.commitTurn("c", () -> ran.set(true));
@@ -35,8 +35,8 @@ class ConversationRegistryCommitTest {
 
     @Test
     void skipsTheWriteAfterRemove() {
-        registry.tryBeginTurn("c");
-        registry.remove("c");
+        registry.tryBeginTurn("u", "c");
+        registry.remove("u", "c");
         AtomicBoolean ran = new AtomicBoolean(false);
 
         boolean committed = registry.commitTurn("c", () -> ran.set(true));
@@ -57,7 +57,7 @@ class ConversationRegistryCommitTest {
 
     @Test
     void removeWaitsForARunningCommit() throws InterruptedException {
-        registry.tryBeginTurn("c");
+        registry.tryBeginTurn("u", "c");
         CountDownLatch writeStarted = new CountDownLatch(1);
         CountDownLatch release = new CountDownLatch(1);
         Thread committer = new Thread(() -> registry.commitTurn("c", () -> {
@@ -71,7 +71,7 @@ class ConversationRegistryCommitTest {
         committer.start();
         assertThat(writeStarted.await(2, TimeUnit.SECONDS)).isTrue();
 
-        Thread remover = new Thread(() -> registry.remove("c"));
+        Thread remover = new Thread(() -> registry.remove("u", "c"));
         remover.start();
         remover.join(200);
         assertThat(remover.isAlive()).as("remove must wait for the running commit").isTrue();

@@ -75,4 +75,26 @@ describe('useChat.reset (New chat)', () => {
     await waitFor(() => expect(result.current.phase).toBe('idle'));
     expect(result.current.messages).toHaveLength(0);
   });
+
+  it('uses unguessable version 4 UUIDs, and New chat and a user change each start a new one (research A-10)', async () => {
+    const uuidV4 = /^[0-9a-f]{8}-[0-9a-f]{4}-4[0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/;
+    const { result, rerender } = renderHook(({ userId }: { userId: string }) => useChat({ userId }), {
+      initialProps: { userId: 'user-a' },
+    });
+    const first = result.current.conversationId;
+    expect(first).toMatch(uuidV4);
+
+    act(() => {
+      result.current.reset();
+    });
+    const afterNewChat = result.current.conversationId;
+    expect(afterNewChat).toMatch(uuidV4);
+    expect(afterNewChat).not.toBe(first);
+
+    rerender({ userId: 'user-b' });
+    await waitFor(() => expect(result.current.conversationId).not.toBe(afterNewChat));
+    expect(result.current.conversationId).toMatch(uuidV4);
+    expect(result.current.conversationId).not.toBe(first);
+  });
 });
+

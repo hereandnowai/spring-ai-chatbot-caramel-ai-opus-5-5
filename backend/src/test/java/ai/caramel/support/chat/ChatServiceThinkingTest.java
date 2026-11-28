@@ -49,6 +49,7 @@ class ChatServiceThinkingTest {
     private ChatClient client;
     private ConversationRegistry registry;
     private ChatService service;
+    private static final String USER = "user-1";
     private String conversation;
 
     @BeforeEach
@@ -69,7 +70,7 @@ class ChatServiceThinkingTest {
                 thoughtGeneration("t"), new Generation(new AssistantMessage("a"))));
         when(chatModel.stream(any(Prompt.class))).thenReturn(Flux.just(both));
 
-        StepVerifier.create(service.stream(conversation, "q"))
+        StepVerifier.create(service.stream(USER, conversation, "q"))
                 .expectNext(new ChatEvent.Thinking("t"))
                 .expectNext(new ChatEvent.Token("a"))
                 .expectNext(new ChatEvent.Done())
@@ -81,7 +82,7 @@ class ChatServiceThinkingTest {
         when(chatModel.stream(any(Prompt.class))).thenReturn(
                 Flux.just(thought("t1"), thought("t2"), answer("a1"), answer("a2")));
 
-        StepVerifier.create(service.stream(conversation, "q"))
+        StepVerifier.create(service.stream(USER, conversation, "q"))
                 .expectNext(new ChatEvent.Thinking("t1"))
                 .expectNext(new ChatEvent.Thinking("t2"))
                 .expectNext(new ChatEvent.Token("a1"))
@@ -95,7 +96,7 @@ class ChatServiceThinkingTest {
         when(chatModel.stream(any(Prompt.class))).thenReturn(
                 Flux.just(thought("t1"), answer("a1"), thought("t2")));
 
-        StepVerifier.create(service.stream(conversation, "q"))
+        StepVerifier.create(service.stream(USER, conversation, "q"))
                 .expectNext(new ChatEvent.Thinking("t1"))
                 .expectNext(new ChatEvent.Token("a1"))
                 .expectNext(new ChatEvent.Thinking("t2"))
@@ -108,9 +109,9 @@ class ChatServiceThinkingTest {
         when(chatModel.stream(any(Prompt.class))).thenReturn(
                 Flux.just(thought("SECRET-REASONING"), answer("The "), answer("answer")));
 
-        service.stream(conversation, "q").blockLast();
+        service.stream(USER, conversation, "q").blockLast();
 
-        List<Message> stored = memory.get(conversation);
+        List<Message> stored = memory.get(USER + ":" + conversation);
         assertThat(stored).hasSize(2);
         assertThat(stored.get(0)).isInstanceOf(UserMessage.class);
         assertThat(stored.get(0).getText()).isEqualTo("q");
@@ -123,12 +124,12 @@ class ChatServiceThinkingTest {
     void thinkingOnlyReplyEndsWithDoneAndWritesNothing() {
         when(chatModel.stream(any(Prompt.class))).thenReturn(Flux.just(thought("x")));
 
-        StepVerifier.create(service.stream(conversation, "q"))
+        StepVerifier.create(service.stream(USER, conversation, "q"))
                 .expectNext(new ChatEvent.Thinking("x"))
                 .expectNext(new ChatEvent.Done())
                 .verifyComplete();
 
-        assertThat(memory.get(conversation)).isEmpty();
+        assertThat(memory.get(USER + ":" + conversation)).isEmpty();
     }
 
     @Test
@@ -137,8 +138,8 @@ class ChatServiceThinkingTest {
                 Flux.just(thought("T1"), answer("a1")),
                 Flux.just(answer("a2")));
 
-        service.stream(conversation, "q1").blockLast();
-        service.stream(conversation, "q2").blockLast();
+        service.stream(USER, conversation, "q1").blockLast();
+        service.stream(USER, conversation, "q2").blockLast();
 
         ArgumentCaptor<Prompt> prompts = ArgumentCaptor.forClass(Prompt.class);
         verify(chatModel, times(2)).stream(prompts.capture());
@@ -157,7 +158,7 @@ class ChatServiceThinkingTest {
         when(chatModel.stream(any(Prompt.class))).thenReturn(
                 Flux.just(thought("t"), answer("a"), thought("t2")));
 
-        StepVerifier.create(disabled.stream(conversation, "q"))
+        StepVerifier.create(disabled.stream(USER, conversation, "q"))
                 .expectNext(new ChatEvent.Token("a"))
                 .expectNext(new ChatEvent.Done())
                 .verifyComplete();
@@ -169,7 +170,7 @@ class ChatServiceThinkingTest {
                 TestSettings.withThinking(false, SupportProperties.ThinkingMode.NATIVE), new NativeThoughtClassifier());
         when(chatModel.stream(any(Prompt.class))).thenReturn(Flux.just(answer("a")));
 
-        disabled.stream(conversation, "q").blockLast();
+        disabled.stream(USER, conversation, "q").blockLast();
 
         ArgumentCaptor<Prompt> prompt = ArgumentCaptor.forClass(Prompt.class);
         verify(chatModel).stream(prompt.capture());
@@ -186,7 +187,7 @@ class ChatServiceThinkingTest {
         when(chatModel.stream(any(Prompt.class))).thenAnswer(
                 invocation -> Flux.concat(Flux.just(thought("t")), Flux.<ChatResponse>never()));
 
-        StepVerifier.withVirtualTime(() -> disabled.stream(conversation, "q"))
+        StepVerifier.withVirtualTime(() -> disabled.stream(USER, conversation, "q"))
                 .expectSubscription()
                 .thenAwait(Duration.ofSeconds(31))
                 .assertNext(event -> assertThat(((ChatEvent.Failed) event).failure().code())
@@ -200,15 +201,15 @@ class ChatServiceThinkingTest {
         when(chatModel.stream(any(Prompt.class))).thenReturn(
                 Flux.just(answer("a1")),
                 Flux.concat(Flux.just(thought("t")), Flux.error(new IOException("dropped"))));
-        service.stream(conversation, "q1").blockLast();
+        service.stream(USER, conversation, "q1").blockLast();
 
-        StepVerifier.create(service.stream(conversation, "q2"))
+        StepVerifier.create(service.stream(USER, conversation, "q2"))
                 .expectNext(new ChatEvent.Thinking("t"))
                 .assertNext(event -> assertThat(((ChatEvent.Failed) event).failure().code())
                         .isEqualTo(ChatErrorCode.PROVIDER_UNAVAILABLE))
                 .verifyComplete();
 
-        assertThat(memory.get(conversation)).extracting(Message::getText).containsExactly("q1", "a1");
+        assertThat(memory.get(USER + ":" + conversation)).extracting(Message::getText).containsExactly("q1", "a1");
     }
 
     @Test
@@ -216,7 +217,7 @@ class ChatServiceThinkingTest {
         Sinks.Many<ChatResponse> model = Sinks.many().unicast().onBackpressureBuffer();
         when(chatModel.stream(any(Prompt.class))).thenReturn(model.asFlux());
 
-        StepVerifier.create(service.stream(conversation, "q"))
+        StepVerifier.create(service.stream(USER, conversation, "q"))
                 .then(() -> model.tryEmitNext(thought("t")))
                 .expectNext(new ChatEvent.Thinking("t"))
                 .then(() -> model.tryEmitNext(answer("a")))
@@ -224,7 +225,7 @@ class ChatServiceThinkingTest {
                 .thenCancel()
                 .verify();
 
-        assertThat(memory.get(conversation)).isEmpty();
+        assertThat(memory.get(USER + ":" + conversation)).isEmpty();
     }
 
     @Test
@@ -235,7 +236,7 @@ class ChatServiceThinkingTest {
                 Flux.just(thought("t")),
                 Mono.delay(Duration.ofSeconds(40)).map(i -> answer("a"))));
 
-        StepVerifier.withVirtualTime(() -> service.stream(conversation, "q"))
+        StepVerifier.withVirtualTime(() -> service.stream(USER, conversation, "q"))
                 .expectSubscription()
                 .thenAwait(Duration.ofSeconds(41))
                 .expectNext(new ChatEvent.Thinking("t"))
@@ -255,7 +256,7 @@ class ChatServiceThinkingTest {
         ChatMemory racing = new ChatMemory() {
             @Override
             public void add(String conversationId, List<Message> messages) {
-                Thread clearer = new Thread(() -> serviceRef.get().clear(conversationId));
+                Thread clearer = new Thread(() -> serviceRef.get().clear(USER, conversation));
                 clearThread.set(clearer);
                 clearer.start();
                 try {
@@ -282,12 +283,12 @@ class ChatServiceThinkingTest {
         serviceRef.set(racingService);
         when(chatModel.stream(any(Prompt.class))).thenReturn(Flux.just(answer("a")));
 
-        racingService.stream(conversation, "q").subscribe();
+        racingService.stream(USER, conversation, "q").subscribe();
 
         assertThat(written.await(5, TimeUnit.SECONDS)).isTrue();
         clearThread.get().join(5000);
         assertThat(clearThread.get().isAlive()).isFalse();
-        assertThat(real.get(conversation)).isEmpty();
+        assertThat(real.get(USER + ":" + conversation)).isEmpty();
     }
 
     private ChatService newService(SupportProperties props, ReplyPartClassifier classifier) {

@@ -90,7 +90,7 @@ class ChatControllerStreamTest {
 
     @Test
     void streamsTokensThenDoneAsServerSentEvents() throws Exception {
-        when(chatService.stream(eq(CONVERSATION), eq("hi"))).thenReturn(Flux.just(
+        when(chatService.stream(eq(userId), eq(CONVERSATION), eq("hi"))).thenReturn(Flux.just(
                 new ChatEvent.Token("Hel"), new ChatEvent.Token("lo"), new ChatEvent.Done()));
 
         String body = streamBody(validRequest("hi"));
@@ -102,7 +102,7 @@ class ChatControllerStreamTest {
 
     @Test
     void newlinesInTokensAreEncodedInsideTheJsonString() throws Exception {
-        when(chatService.stream(any(), any())).thenReturn(Flux.just(
+        when(chatService.stream(any(), any(), any())).thenReturn(Flux.just(
                 new ChatEvent.Token("line one\nline two"), new ChatEvent.Done()));
 
         String body = streamBody(validRequest("hi"));
@@ -113,7 +113,7 @@ class ChatControllerStreamTest {
 
     @Test
     void streamsThinkingAsItsOwnEventBeforeTokens() throws Exception {
-        when(chatService.stream(any(), any())).thenReturn(Flux.just(
+        when(chatService.stream(any(), any(), any())).thenReturn(Flux.just(
                 new ChatEvent.Thinking("a\nb"), new ChatEvent.Token("answer"), new ChatEvent.Done()));
 
         String body = streamBody(validRequest("hi"));
@@ -125,7 +125,7 @@ class ChatControllerStreamTest {
 
     @Test
     void failureIsSentAsErrorEventWithFixedMessage() throws Exception {
-        when(chatService.stream(any(), any())).thenReturn(Flux.just(
+        when(chatService.stream(any(), any(), any())).thenReturn(Flux.just(
                 new ChatEvent.Failed(ChatFailure.of(ChatErrorCode.TIMEOUT))));
 
         String body = streamBody(validRequest("hi"));
@@ -138,7 +138,7 @@ class ChatControllerStreamTest {
     void thinkingThenProviderFailureIsAnInStreamErrorNot503() throws Exception {
         // Contract "Timing": a first thinking event means the stream has started, so a later
         // provider failure is an in-stream error event, not HTTP 503.
-        when(chatService.stream(any(), any())).thenReturn(Flux.just(
+        when(chatService.stream(any(), any(), any())).thenReturn(Flux.just(
                 new ChatEvent.Thinking("t"),
                 new ChatEvent.Failed(ChatFailure.of(ChatErrorCode.PROVIDER_UNAVAILABLE))));
 
@@ -150,7 +150,7 @@ class ChatControllerStreamTest {
 
     @Test
     void providerFailureBeforeFirstTokenIsHttp503WithApiError() throws Exception {
-        when(chatService.stream(any(), any())).thenReturn(Flux.just(
+        when(chatService.stream(any(), any(), any())).thenReturn(Flux.just(
                 new ChatEvent.Failed(ChatFailure.of(ChatErrorCode.PROVIDER_UNAVAILABLE))));
 
         MvcResult result = mvc.perform(post("/api/chat").with(AuthTestSupport.signedInAs(userId))
@@ -202,7 +202,7 @@ class ChatControllerStreamTest {
      */
     @Test
     void signedInReplyKeepsTheThinkingTokenDoneContract() throws Exception {
-        when(chatService.stream(eq(CONVERSATION), eq("hi"))).thenReturn(Flux.just(
+        when(chatService.stream(eq(userId), eq(CONVERSATION), eq("hi"))).thenReturn(Flux.just(
                 new ChatEvent.Thinking("t"), new ChatEvent.Token("a"), new ChatEvent.Done()));
 
         List<String[]> frames = frames(streamBody(validRequest("hi")));
@@ -219,7 +219,7 @@ class ChatControllerStreamTest {
 
     @Test
     void signedInReplyKeepsTheTokenErrorContract() throws Exception {
-        when(chatService.stream(eq(CONVERSATION), eq("hi"))).thenReturn(Flux.just(
+        when(chatService.stream(eq(userId), eq(CONVERSATION), eq("hi"))).thenReturn(Flux.just(
                 new ChatEvent.Token("a"), new ChatEvent.Failed(ChatFailure.of(ChatErrorCode.TIMEOUT))));
 
         List<String[]> frames = frames(streamBody(validRequest("hi")));

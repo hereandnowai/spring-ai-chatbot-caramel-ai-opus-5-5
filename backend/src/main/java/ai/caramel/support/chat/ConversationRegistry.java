@@ -11,7 +11,7 @@ import org.springframework.stereotype.Component;
 import reactor.core.Disposable;
 
 /**
- * Per-conversation bookkeeping held in process memory (data-model.md, Conversation):
+ * Per-conversation bookkeeping held in process memory (data-model.md, Conversation): the owner,
  * last activity, whether a turn is in flight, and how to cancel that turn.
  *
  * <p>This does not store messages. Messages live in Spring AI chat memory. The registry only
@@ -28,11 +28,19 @@ public class ConversationRegistry {
     }
 
     /**
-     * Marks a turn as in flight. Returns {@code false} if a turn is already in flight for this
-     * conversation, in which case the caller must reject the request with CONVERSATION_BUSY.
+     * Marks a turn as in flight for this user. The first accepted turn binds an unknown
+     * conversation to the user atomically (research A-10). Returns {@code false} if a turn is
+     * already in flight for this conversation, in which case the caller must reject the request
+     * with CONVERSATION_BUSY.
+     *
+     * @throws ConversationNotFoundException if the conversation belongs to another user. This is
+     *     checked before the busy check, and leaves the entry unchanged.
      */
-    public boolean tryBeginTurn(String conversationId) {
-        Entry entry = entries.computeIfAbsent(conversationId, id -> new Entry(clock.instant()));
+    public boolean tryBeginTurn(String userId, String conversationId) {
+        Entry entry = entries.computeIfAbsent(conversationId, id -> new Entry(userId, clock.instant()));
+        if (!entry.ownerUserId.equals(userId)) {
+            throw new ConversationNotFoundException();
+        }
         if (!entry.inFlight.compareAndSet(false, true)) {
             return false;
         }
@@ -81,31 +89,40 @@ public class ConversationRegistry {
     }
 
     /**
-     * Cancels any in-flight turn and forgets the conversation. Waits for a running
-     * {@link #commitTurn} write on the same conversation to finish first.
+     * Cancels any in-flight turn and forgets the conversation, if it belongs to this user. Waits
+     * for a running {@link #commitTurn} write on the same conversation to finish first.
+     *
+     * @return {@code true} if the conversation was removed; {@code false} if it is unknown or
+     *     belongs to another user, in which case nothing changes
      */
-    public void remove(String conversationId) {
+    public boolean remove(String userId, String conversationId) {
         Entry entry = entries.get(conversationId);
-        if (entry == null) {
-            return;
+        if (entry == null || !entry.ownerUserId.equals(userId)) {
+            return false;
         }
+        boolean removed;
         synchronized (entry) {
-            entries.remove(conversationId, entry);
+            removed = entries.remove(conversationId, entry);
         }
         if (entry.turn != null) {
             entry.turn.dispose();
         }
+        return removed;
     }
 
-    /** Ids of conversations with no turn in flight whose last activity is before the cutoff. */
-    public List<String> idleBefore(Instant cutoff) {
-        List<String> idle = new ArrayList<>();
+    /** Conversations with no turn in flight whose last activity is before the cutoff. */
+    public List<IdleConversation> idleBefore(Instant cutoff) {
+        List<IdleConversation> idle = new ArrayList<>();
         entries.forEach((id, entry) -> {
             if (!entry.inFlight.get() && entry.lastActivityAt.isBefore(cutoff)) {
-                idle.add(id);
+                idle.add(new IdleConversation(entry.ownerUserId, id));
             }
         });
         return idle;
+    }
+
+    /** An idle conversation and its owner, so the expiry task can clear the right memory key. */
+    public record IdleConversation(String ownerUserId, String conversationId) {
     }
 
     /** Whether any conversation is tracked under this id. Used by tests and cleanup. */
@@ -114,11 +131,13 @@ public class ConversationRegistry {
     }
 
     private static final class Entry {
+        final String ownerUserId;
         final AtomicBoolean inFlight = new AtomicBoolean(false);
         volatile Instant lastActivityAt;
         volatile Disposable turn;
 
-        Entry(Instant createdAt) {
+        Entry(String ownerUserId, Instant createdAt) {
+            this.ownerUserId = ownerUserId;
             this.lastActivityAt = createdAt;
         }
     }

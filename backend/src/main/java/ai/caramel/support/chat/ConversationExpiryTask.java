@@ -34,8 +34,9 @@ public class ConversationExpiryTask {
     @Scheduled(fixedDelayString = "PT5M", initialDelayString = "PT5M")
     public void expireIdleConversations() {
         Instant cutoff = clock.instant().minus(idleTtl);
-        for (String conversationId : conversations.idleBefore(cutoff)) {
-            chatService.clear(conversationId);
+        // The task clears each conversation as its owner, so the call never throws not found.
+        for (ConversationRegistry.IdleConversation idle : conversations.idleBefore(cutoff)) {
+            chatService.clear(idle.ownerUserId(), idle.conversationId());
         }
     }
 }

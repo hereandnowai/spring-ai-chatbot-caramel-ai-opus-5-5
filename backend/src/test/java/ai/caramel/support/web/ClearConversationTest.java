@@ -6,6 +6,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.asyncDispatch;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -33,7 +34,8 @@ import reactor.core.publisher.Flux;
 
 /**
  * Spec FR-013 and User Story 4: {@code DELETE /api/chat/{id}} clears the conversation's memory
- * (SC-005). The contract returns 204 for an unknown id and 400 for a malformed one.
+ * (SC-005). The contract returns 404 CONVERSATION_NOT_FOUND for an unknown id
+ * (specs/002-user-auth/contracts/chat-api-auth-changes.md) and 400 for a malformed one.
  */
 @SpringBootTest(properties = "spring.ai.google.genai.api-key=test-key-not-real")
 @AutoConfigureMockMvc
@@ -63,16 +65,18 @@ class ClearConversationTest {
                 .andReturn();
         // Finish the stream so the turn is written to memory before the assertion.
         mvc.perform(asyncDispatch(started)).andExpect(status().isOk());
-        assertThat(chatMemory.get(conversation)).isNotEmpty();
+        assertThat(chatMemory.get(userId + ":" + conversation)).isNotEmpty();
 
         mvc.perform(delete("/api/chat/" + conversation).with(AuthTestSupport.signedInAs(userId))).andExpect(status().isNoContent());
 
-        assertThat(chatMemory.get(conversation)).isEmpty();
+        assertThat(chatMemory.get(userId + ":" + conversation)).isEmpty();
     }
 
     @Test
-    void clearingAnUnknownConversationReturns204() throws Exception {
-        mvc.perform(delete("/api/chat/" + UUID.randomUUID()).with(AuthTestSupport.signedInAs(userId))).andExpect(status().isNoContent());
+    void clearingAnUnknownConversationReturns404() throws Exception {
+        mvc.perform(delete("/api/chat/" + UUID.randomUUID()).with(AuthTestSupport.signedInAs(userId)))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.code").value("CONVERSATION_NOT_FOUND"));
     }
 
     @Test
