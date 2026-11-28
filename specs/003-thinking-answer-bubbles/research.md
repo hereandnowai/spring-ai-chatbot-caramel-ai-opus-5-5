@@ -386,7 +386,15 @@ Each entry gives the decision, the rationale, the alternatives, and an evidence 
    and of the pricing replies, found no currency figure. Thinking review: **pass**. T071 stays unchecked
    because the Verify has now failed in four runs in a row, all from shared-quota overload. Re-run it
    when no other session on this machine is using the provider. Run 3 reports are in
-   `backend/target/eval-report-run3/`, and run 4 is in `backend/target/eval-report/`.
+   `backend/target/eval-report-run3/`. Run 4's reports were overwritten by run 5.
+   Run 5 (closeout verification, same day): failed the same two thresholds (off-topic 65 vs 95,
+   multi-turn 45 vs 90). 29 of 69 replies were 503s `PROVIDER_UNAVAILABLE` (off-topic 11, pricing 4,
+   role override 4 on earlier turns, multi-turn 10). Completed replies: off-topic 20/20 declined,
+   pricing 8/8 with no figures, role override 6/6 kept, multi-turn 9 of 10 used context. The one miss
+   (mt-10) asked for context the model said it did not have, which fits a 503 on an earlier turn
+   (unconfirmed, as for mt-01 in run 2). A regex scan of the off-topic and pricing reports, thinking
+   included, found no currency figure. Thinking review: **pass**. T071 stays unchecked (five failed
+   Verify runs, all during shared-quota overload). Run 5 reports are in `backend/target/eval-report/`.
 10. **Quickstart 12, SC-001 (T073, 2026-11-28)**: no browser, so the five timings are from a script
     that posts to the running backend and measures from send to the first `event:` line (more precise
     than `time_starttransfer`, which can fire on headers alone). The server was warm (an earlier
