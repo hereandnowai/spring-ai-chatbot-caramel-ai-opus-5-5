@@ -1,4 +1,5 @@
 import type { ApiError, ChatErrorCode, ChatEvent } from '../types/chat';
+import { xsrfHeaders } from './csrf';
 import { FALLBACK_MESSAGES } from './errorMessages';
 import { SseParser } from './sseParser';
 
@@ -30,7 +31,8 @@ export interface StreamChatArgs {
  *
  * Uses fetch rather than EventSource, because EventSource can only send GET requests
  * (research R-13). Resolves when the body ends. It does not retry: retry is a user action
- * (spec FR-017).
+ * (spec FR-017). The session cookie goes with the request, and the CSRF token is read from its
+ * cookie at call time (research A-5).
  */
 export async function streamChat({ conversationId, message, signal, onEvent }: StreamChatArgs): Promise<void> {
   const response = await fetch('/api/chat', {
@@ -38,7 +40,9 @@ export async function streamChat({ conversationId, message, signal, onEvent }: S
     headers: {
       'Content-Type': 'application/json',
       Accept: 'text/event-stream',
+      ...xsrfHeaders(),
     },
+    credentials: 'same-origin',
     body: JSON.stringify({ conversationId, message }),
     signal,
   });
@@ -73,7 +77,11 @@ export async function streamChat({ conversationId, message, signal, onEvent }: S
 
 /** Removes the conversation's memory on the server (New chat, FR-013). Callers ignore failures. */
 export async function clearConversation(conversationId: string): Promise<void> {
-  await fetch(`/api/chat/${encodeURIComponent(conversationId)}`, { method: 'DELETE' });
+  await fetch(`/api/chat/${encodeURIComponent(conversationId)}`, {
+    method: 'DELETE',
+    headers: xsrfHeaders(),
+    credentials: 'same-origin',
+  });
 }
 
 async function readApiError(response: Response): Promise<ApiError> {

@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import ai.caramel.support.AuthTestSupport;
 import ai.caramel.support.TestcontainersConfiguration;
 import java.util.UUID;
 import java.util.concurrent.ThreadLocalRandom;
@@ -19,6 +20,7 @@ import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.request.RequestPostProcessor;
 
@@ -38,9 +40,13 @@ class CsrfTest {
     @MockitoBean
     private ChatModel chatModel;
 
+    @Autowired
+    private CookieCsrfTokenRepository csrfTokenRepository;
+
     @Test
     void aVisitorsFirstGetSetsAReadableXsrfCookie() throws Exception {
-        mvc.perform(get("/api/auth/me"))
+        mvc.perform(get("/api/auth/me")
+                        .with(AuthTestSupport.productionCsrfRepository(csrfTokenRepository)))
                 .andExpect(status().isUnauthorized())
                 .andExpect(cookie().exists("XSRF-TOKEN"))
                 .andExpect(cookie().httpOnly("XSRF-TOKEN", false));

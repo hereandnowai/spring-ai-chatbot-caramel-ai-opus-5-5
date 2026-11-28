@@ -13,4 +13,7 @@ export const FALLBACK_MESSAGES: Record<ChatErrorCode, string> = {
   PROVIDER_RATE_LIMITED: 'The assistant is busy right now. Please try again shortly.',
   TIMEOUT: 'The reply took too long. Please try again.',
   INTERNAL_ERROR: 'Something went wrong. Please try again.',
+  UNAUTHENTICATED: 'Your session has expired. Please sign in again.',
+  CSRF_INVALID: 'Something went wrong with your request. Please try again.',
+  CONVERSATION_NOT_FOUND: 'This conversation is no longer available. Please start a new chat.',
 };

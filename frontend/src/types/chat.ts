@@ -1,4 +1,8 @@
-/** Error codes from contracts/chat-api.openapi.yaml. Keep in sync with the backend enum. */
+/**
+ * Error codes from contracts/chat-api.openapi.yaml and specs/002-user-auth/contracts/
+ * chat-api-auth-changes.md. Keep in sync with the backend enums. `UNAUTHENTICATED` and
+ * `CSRF_INVALID` come from the security filter chain.
+ */
 export type ChatErrorCode =
   | 'INVALID_REQUEST'
   | 'RATE_LIMITED'
@@ -6,7 +10,10 @@ export type ChatErrorCode =
   | 'PROVIDER_UNAVAILABLE'
   | 'PROVIDER_RATE_LIMITED'
   | 'TIMEOUT'
-  | 'INTERNAL_ERROR';
+  | 'INTERNAL_ERROR'
+  | 'UNAUTHENTICATED'
+  | 'CSRF_INVALID'
+  | 'CONVERSATION_NOT_FOUND';
 
 /** JSON body for failures that happen before a stream starts. */
 export interface ApiError {
