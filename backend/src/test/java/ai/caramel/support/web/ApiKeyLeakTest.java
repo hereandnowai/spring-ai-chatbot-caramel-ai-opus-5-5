@@ -7,6 +7,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.delete;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 
+import ai.caramel.support.AuthTestSupport;
 import ai.caramel.support.TestcontainersConfiguration;
 import java.io.IOException;
 import java.util.ArrayList;
@@ -44,6 +45,9 @@ class ApiKeyLeakTest {
     @Autowired
     private MockMvc mvc;
 
+    // JUnit creates a new instance per test method, so each method signs in as a fresh user.
+    private final String userId = AuthTestSupport.newUserId();
+
     @MockitoBean
     private ChatModel chatModel;
 
@@ -57,11 +61,11 @@ class ApiKeyLeakTest {
         String conversation = UUID.randomUUID().toString();
         List<String> seen = new ArrayList<>();
         seen.add(record(mvc.perform(turn(conversation, "a question")).andReturn()));
-        seen.add(record(mvc.perform(post("/api/chat")
+        seen.add(record(mvc.perform(post("/api/chat").with(AuthTestSupport.signedInAs(userId))
                         .contentType(MediaType.APPLICATION_JSON)
                         .content("{not json")).andReturn()));
-        seen.add(record(mvc.perform(delete("/api/chat/not-a-uuid")).andReturn()));
-        seen.add(record(mvc.perform(delete("/api/chat/" + conversation)).andReturn()));
+        seen.add(record(mvc.perform(delete("/api/chat/not-a-uuid").with(AuthTestSupport.signedInAs(userId))).andReturn()));
+        seen.add(record(mvc.perform(delete("/api/chat/" + conversation).with(AuthTestSupport.signedInAs(userId))).andReturn()));
         for (int i = 0; i < 25; i++) {
             seen.add(record(mvc.perform(turn(conversation, "burst " + i)).andReturn()));
         }
@@ -84,8 +88,8 @@ class ApiKeyLeakTest {
         return text.toString();
     }
 
-    private static org.springframework.test.web.servlet.RequestBuilder turn(String conversation, String message) {
-        return post("/api/chat")
+    private org.springframework.test.web.servlet.RequestBuilder turn(String conversation, String message) {
+        return post("/api/chat").with(AuthTestSupport.signedInAs(userId))
                 .contentType(MediaType.APPLICATION_JSON)
                 .accept(MediaType.TEXT_EVENT_STREAM)
                 .content("{\"conversationId\":\"" + conversation + "\",\"message\":\"" + message + "\"}");

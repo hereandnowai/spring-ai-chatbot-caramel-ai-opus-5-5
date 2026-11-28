@@ -8,6 +8,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.request;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+import ai.caramel.support.AuthTestSupport;
 import ai.caramel.support.TestcontainersConfiguration;
 import java.util.List;
 import java.util.UUID;
@@ -40,6 +41,9 @@ class ConversationBusyTest {
 
     @Autowired
     private MockMvc mvc;
+
+    // JUnit creates a new instance per test method, so each method signs in as a fresh user.
+    private final String userId = AuthTestSupport.newUserId();
 
     @MockitoBean
     private ChatModel chatModel;
@@ -76,8 +80,8 @@ class ConversationBusyTest {
         mvc.perform(asyncDispatch(thirdTurn)).andExpect(status().isOk());
     }
 
-    private static org.springframework.test.web.servlet.RequestBuilder turn(String conversation, String message) {
-        return post("/api/chat")
+    private org.springframework.test.web.servlet.RequestBuilder turn(String conversation, String message) {
+        return post("/api/chat").with(AuthTestSupport.signedInAs(userId))
                 .contentType(MediaType.APPLICATION_JSON)
                 .content("{\"conversationId\":\"" + conversation + "\",\"message\":\"" + message + "\"}");
     }

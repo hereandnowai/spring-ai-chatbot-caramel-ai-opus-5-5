@@ -10,6 +10,8 @@ import org.springframework.http.HttpStatus;
 import org.springframework.http.MediaType;
 import org.springframework.http.ResponseEntity;
 import org.springframework.http.converter.HttpMessageNotReadableException;
+import org.springframework.security.access.AccessDeniedException;
+import org.springframework.security.core.AuthenticationException;
 import org.springframework.web.bind.MethodArgumentNotValidException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
@@ -18,8 +20,11 @@ import org.springframework.web.method.annotation.HandlerMethodValidationExceptio
 /**
  * Turns request failures into {@link ApiError} bodies. Responses never include stack traces,
  * request payloads, or provider text (spec FR-018). Only the exception class is logged.
+ *
+ * <p>Scoped to {@link ChatController}, so its chat-specific messages never reach an auth form
+ * (specs/002-user-auth research A-13).
  */
-@RestControllerAdvice
+@RestControllerAdvice(assignableTypes = ChatController.class)
 public class GlobalExceptionHandler {
 
     private static final Logger log = LoggerFactory.getLogger(GlobalExceptionHandler.class);
@@ -42,6 +47,15 @@ public class GlobalExceptionHandler {
     @ExceptionHandler(ConversationBusyException.class)
     ResponseEntity<ApiError> conversationBusy() {
         return error(HttpStatus.CONFLICT, ChatErrorCode.CONVERSATION_BUSY);
+    }
+
+    /**
+     * Security failures belong to the filter chain's JSON entry point and access-denied handler.
+     * Re-throwing keeps the catch-all below from turning a 401 or 403 into a 500.
+     */
+    @ExceptionHandler({AuthenticationException.class, AccessDeniedException.class})
+    void securityFailure(RuntimeException ex) {
+        throw ex;
     }
 
     @ExceptionHandler(Exception.class)

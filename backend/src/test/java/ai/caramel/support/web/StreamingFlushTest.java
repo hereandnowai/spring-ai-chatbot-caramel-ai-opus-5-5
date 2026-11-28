@@ -5,6 +5,8 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.Mockito.when;
 
+import ai.caramel.support.AuthHttpTestClient;
+import ai.caramel.support.TestSessionFilterConfiguration;
 import ai.caramel.support.TestcontainersConfiguration;
 import java.io.BufferedReader;
 import java.io.InputStreamReader;
@@ -15,6 +17,7 @@ import java.time.Duration;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.messages.AssistantMessage;
@@ -35,12 +38,15 @@ import reactor.core.publisher.Flux;
  * reply, every event would arrive together at the end, and the gap between the first token and
  * the done event would be near zero.
  *
- * <p>Uses a placeholder key and a mocked model, so it needs no network and no real key.
+ * <p>Uses a placeholder key and a mocked model, so it needs no network and no real key. The chat
+ * endpoint needs a session and a CSRF token, so the request carries a test-only session
+ * ({@link TestSessionFilterConfiguration}) and the {@code XSRF-TOKEN} a visitor's first
+ * {@code GET} receives.
  */
 @SpringBootTest(
         webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
         properties = "spring.ai.google.genai.api-key=test-key-not-real")
-@Import(TestcontainersConfiguration.class)
+@Import({TestcontainersConfiguration.class, TestSessionFilterConfiguration.class})
 class StreamingFlushTest {
 
     private static final String CONVERSATION = "11111111-1111-4111-8111-111111111111";
@@ -72,12 +78,17 @@ class StreamingFlushTest {
 
     /** Returns, for each SSE event name, the time in ms at which its first line arrived. */
     private Map<String, Long> readEventTimes() throws Exception {
+        String xsrfToken = new AuthHttpTestClient(port).visitorCookies().xsrfToken();
+
         HttpURLConnection connection = (HttpURLConnection)
                 URI.create("http://localhost:" + port + "/api/chat").toURL().openConnection();
         connection.setRequestMethod("POST");
         connection.setDoOutput(true);
         connection.setRequestProperty("Content-Type", "application/json");
         connection.setRequestProperty("Accept", "text/event-stream");
+        connection.setRequestProperty(TestSessionFilterConfiguration.USER_HEADER, UUID.randomUUID().toString());
+        connection.setRequestProperty("Cookie", "XSRF-TOKEN=" + xsrfToken);
+        connection.setRequestProperty("X-XSRF-TOKEN", xsrfToken);
         String body = "{\"conversationId\":\"" + CONVERSATION + "\",\"message\":\"hi\"}";
         try (OutputStream out = connection.getOutputStream()) {
             out.write(body.getBytes(UTF_8));
