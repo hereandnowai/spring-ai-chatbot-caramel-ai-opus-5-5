@@ -1,0 +1,21 @@
+# Local PostgreSQL 17 for the accounts store (specs/002-user-auth research A-9).
+# Docker Compose reads DB_USERNAME and DB_PASSWORD from the .env file next to this file.
+services:
+  postgres:
+    image: pgvector/pgvector:pg17
+    ports:
+      - "5432:5432"
+    environment:
+      POSTGRES_DB: caramel
+      POSTGRES_USER: ${DB_USERNAME:-caramel}
+      POSTGRES_PASSWORD: ${DB_PASSWORD:?set DB_PASSWORD in .env}
+    volumes:
+      - caramel-pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${DB_USERNAME:-caramel} -d caramel"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+volumes:
+  caramel-pgdata: {}

@@ -2,6 +2,7 @@ package ai.caramel.support.live;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
+import ai.caramel.support.TestcontainersConfiguration;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
@@ -20,6 +21,7 @@ import org.springframework.ai.google.genai.GoogleGenAiChatOptions;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.context.annotation.Import;
 import org.springframework.core.io.Resource;
 
 /**
@@ -36,6 +38,7 @@ import org.springframework.core.io.Resource;
  */
 @SpringBootTest
 @EnabledIfEnvironmentVariable(named = "GOOGLE_API_KEY", matches = ".+")
+@Import(TestcontainersConfiguration.class)
 class ThinkingSmokeIT {
 
     private static final String IS_THOUGHT = "isThought";

@@ -370,4 +370,5 @@ IDs use an `A-` prefix so they do not collide with the `R-` entries in `specs/00
     - `PostgreSQLContainer` is in `org.testcontainers.postgresql` in `testcontainers-postgresql-2.0.5.jar`, with `PostgreSQLContainer(DockerImageName)` and `PostgreSQLContainer(String)` constructors;
     - `DockerImageName.parse(String)` and `asCompatibleSubstituteFor(String)` exist;
     - `@ServiceConnection` is `org.springframework.boot.testcontainers.service.connection.ServiceConnection` in `spring-boot-testcontainers-4.1.1.jar`.
-  - **Unverified**: that only one container starts for the whole run. Gate: quickstart step 3 checks `docker ps` during the run, or the log, for one `pgvector/pgvector:pg17` container.
+  - **Unverified** (before T010): that only one container starts for the whole run. Gate: quickstart step 3 checks `docker ps` during the run, or the log, for one `pgvector/pgvector:pg17` container.
+  - Verified 2026-11-28: one container per test run (1 start lines). Full `mvn -B test` (63 tests, 0 failures, 0 skipped, live tests included) logged exactly one `Creating container for image: pgvector/pgvector:pg17` line, counted in that run's log only (task T010).

@@ -48,7 +48,6 @@ Today the chat endpoints are public. Any client that knows the URL can send mess
 - Conversation ownership checks.
 - Per-user rate limiting.
 - Frontend sign-in and sign-up screens, auth state, and handling of expired sessions.
-- Password reset by email (see Open Questions for whether this is MVP).
 
 ### Out of scope (for now)
 
@@ -56,6 +55,7 @@ Today the chat endpoints are public. Any client that knows the URL can send mess
 - MFA and passkeys.
 - Email verification gating (see Open Questions).
 - Account deletion and profile editing UI.
+- Password reset by email (deferred: needs an SMTP provider).
 
 ## 6. Functional Requirements
 
@@ -114,8 +114,8 @@ React SPA --(HTTP + session cookie, CSRF token)--> Spring Boot
                                                          --> Google AI Studio --> gemma-4-26b-a4b-it
 ```
 
-- **Backend**: Spring Security added to the Spring Boot app. It uses a server-side session with a cookie (the recommended default). The chat service receives the authenticated user ID and uses it to scope chat memory and ownership checks.
-- **User store**: Accounts must survive restarts, unlike chat memory. This needs a durable store, which `001-prd.md` did not require. The recommended default is an embedded file-backed database for development and a managed relational database (such as Postgres) for production, accessed through Spring Data JPA or JDBC. See Open Questions.
+- **Backend**: Spring Security added to the Spring Boot app. It uses a server-side servlet session carried by an `HttpOnly` cookie (decided; no JWT). The chat service receives the authenticated user ID and uses it to scope chat memory and ownership checks.
+- **User store**: PostgreSQL 17 through Spring `JdbcClient` (no JPA). The schema is managed only by Flyway migrations in `backend/src/main/resources/db/migration`. Docker Compose runs it locally, and Testcontainers runs it in tests.
 - **Frontend**: An auth context holds the signed-in user, calls `GET /api/auth/me` on load to restore state, and routes between sign-in, sign-up, and chat views. The existing SSE client sends credentials and the CSRF header, and handles `401` by returning to sign-in.
 - **Dev setup**: The Vite dev server already proxies `/api` to the backend, so cookies work as same-origin in development. No CORS changes are expected.
 
@@ -125,14 +125,22 @@ React SPA --(HTTP + session cookie, CSRF token)--> Spring Boot
 |--------|------------------------------|----------|----------------------------------------------------------------------|
 | POST   | `/api/auth/register`         | Public   | Create an account. Body: `{ email, password }`. Returns `201` and starts a session. |
 | POST   | `/api/auth/login`            | Public   | Sign in. Body: `{ email, password }`. Returns `200` and sets the session cookie. |
-| POST   | `/api/auth/logout`           | Required | Invalidate the session. Returns `204`.                               |
+| POST   | `/api/auth/logout`           | Optional | Invalidate the session. Idempotent: returns `204` with or without a session. |
 | GET    | `/api/auth/me`               | Required | Return `{ id, email }` for the current user, or `401`.               |
-| POST   | `/api/auth/password-reset`   | Public   | Request a reset email. Always returns `202`. (If in MVP.)            |
-| POST   | `/api/auth/password-reset/confirm` | Public | Body: `{ token, newPassword }`. (If in MVP.)                    |
 | POST   | `/api/chat`                  | Required | Existing endpoint. Now scoped to the signed-in user.                 |
 | DELETE | `/api/chat/{conversationId}` | Required | Existing endpoint. Clears the signed-in user's conversation.         |
 
-Error responses use the same problem-detail style as the chat endpoints. `401` means not signed in, `403` means a missing or invalid CSRF token, `404` means unknown or not-owned conversation, and `429` means rate limited.
+Error responses use the body shape `{ code, message, retryAfterSeconds, fieldErrors? }`, the same shape as the chat endpoints. `fieldErrors` is used only by the auth endpoints. `401` means not signed in, `403` means a missing or invalid CSRF token, `404` means unknown or not-owned conversation, and `429` means rate limited.
+
+Chat contract changes (details in `specs/002-user-auth/contracts/chat-api-auth-changes.md`):
+
+- Both chat endpoints (`POST /api/chat` and `DELETE /api/chat/{conversationId}`) need the session cookie and an `X-XSRF-TOKEN` header.
+- New responses, returned as JSON before any stream starts:
+  - `401 UNAUTHENTICATED`: no session, or the session expired or was ended.
+  - `403 CSRF_INVALID`: the CSRF header is missing or wrong.
+  - `404 CONVERSATION_NOT_FOUND`: the identifier belongs to another user, and also for a `DELETE` of an unknown identifier (which returned `204` in 001).
+- `429` now applies per signed-in user, not per client address. The body and the `Retry-After` header are unchanged.
+- The SSE events (`thinking`, `token`, `done`, `error`) are unchanged.
 
 ## 10. UX Notes
 
@@ -161,11 +169,20 @@ Error responses use the same problem-detail style as the chat endpoints. `401` m
 ## 13. Open Questions
 
 - **User store**: Embedded database for development plus Postgres for production, or a single store for both? Who hosts it?
+  **Decided (2026-11-28)**: PostgreSQL 17 in every environment. Docker Compose (`compose.yaml`, image `pgvector/pgvector:pg17`) runs it locally, and Testcontainers runs the same image in tests. No embedded database. Production hosting is still open.
 - **Session mechanism**: Server-side session cookie (recommended, simplest with Spring Security) or stateless JWT?
+  **Decided (2026-11-28)**: a server-side servlet session carried by an `HttpOnly` cookie. No JWT.
 - **Open registration**: Can anyone sign up, or is sign-up limited to an allow-list of emails or domains?
+  **Decided (2026-11-28)**: open registration. Anyone can sign up.
 - **Email verification**: Required before first chat, optional, or not in MVP?
+  **Decided (2026-11-28)**: not in this iteration. To be revisited, together with CAPTCHA, before any public deployment with open registration.
 - **Password reset**: In MVP, or deferred? It requires an SMTP provider.
+  **Decided (2026-11-28)**: deferred to a later feature, because it needs an SMTP provider. The sign-in screen shows "Contact support to reset your password".
 - **Anonymous trial**: Should visitors get a few free messages before sign-up, which would be useful for prospective customers, or is sign-in strictly required?
+  **Decided (2026-11-28)**: no anonymous trial. Sign-in is required.
 - **Session lifetime**: Suggested defaults are 8 hours idle and 7 days absolute. Confirm.
+  **Decided (2026-11-28)**: 8 hours idle and 7 days absolute, both configurable.
 - **Conversation ownership on restart**: Chat memory is lost on restart, so ownership records are too. This is acceptable under `001-prd.md`. Confirm that no change is wanted.
+  **Decided (2026-11-28)**: no change. Ownership is lost with chat memory on restart.
 - **Social login**: Is Google or GitHub sign-in expected soon enough to shape the user model now, for example by allowing accounts without a password?
+  **Decided (2026-11-28)**: out of scope, and it does not shape the user model now.
