@@ -1,44 +1,59 @@
 <!--
 SYNC IMPACT REPORT (temporary scratch for human review; remove before committing)
 
-Version change: 2.0.0 → 2.1.0
-Bump rationale: MINOR. Feature 003 "thinking and answer bubbles" adds new, materially expanded
-guidance on streaming the model's reasoning ("thinking") as a separate SSE event, rendering it in
-its own bubble, keeping it out of chat memory, and gating it by configuration. No principle or
-rule is removed or redefined. With `support.reply.thinking.enabled=false`, the chat behaves
-exactly as under 2.0.0. The new `thinking` event is additive to the SSE contract.
+Version change: 2.1.0 → 2.2.0
+Bump rationale: MINOR. Feature 002 (user authentication, refreshed) resolves the open
+TODO(USER_STORE) and other deferred auth decisions, and adds technology constraints (PostgreSQL 17,
+Flyway-only schema changes, Docker-based local and test databases). No principle or governance
+rule is removed or redefined; every existing principle is kept.
 
 Principle changes:
-  - I. Scope Discipline → unchanged.
-  - II. Secrets Stay in the Backend → unchanged.
-  - III. Grounded Support Persona → modified. Added: thinking is shown to customers, so the same
-    guardrails apply to it; the system prompt MUST NOT contain anything unsafe to show.
-  - IV. Resilient, Streamed Provider Calls → modified. Added: thinking MAY be requested; it is
-    streamed only as a `thinking` SSE event and never mixed into `token` events; the UI renders it
-    in a separate, visually distinct, collapsible bubble above the answer with an accessible
-    toggle and no screen-reader announcement while streaming; thinking is never written to chat
-    memory or resent to the model; `support.reply.thinking.enabled` (default true) gates it; the
-    ~2 s first-token target applies to the first visible output (thinking or answer).
-  - V. Layered, Configuration-Driven Design → modified. The SSE contract now includes the
-    `thinking` event; 001-prd.md Section 8 and the SSE contract file MUST be updated before
-    implementation.
-  - VI. Authenticated Access and Account Security → unchanged.
+  - I. Scope Discipline → modified. "Password reset by email (future)" added to the out-of-scope
+    list.
+  - II. Secrets Stay in the Backend → modified (consequential). `DB_PASSWORD` named as a backend
+    secret; the session signing key and SMTP credentials are kept as conditional examples.
+  - III. Grounded Support Persona → unchanged.
+  - IV. Resilient, Streamed Provider Calls → unchanged.
+  - V. Layered, Configuration-Driven Design → unchanged.
+  - VI. Authenticated Access and Account Security → modified. Recorded: server-side servlet
+    session carried by the HttpOnly cookie (no JWT); session lifetime 8 h idle and 7 days
+    absolute; password reset out of scope this iteration (reset-token rule kept for when it is
+    added); baseline bot sign-up mitigation is a per-IP sign-up limit of 5 per hour; email
+    verification and CAPTCHA stay out of scope and MUST be revisited before any public deployment
+    with open registration; TODO(USER_STORE) resolved as PostgreSQL 17.
 
-Section changes: none. Added sections: none. Removed sections: none. Renamed principles: none.
+Section changes:
+  - Technology and Configuration Constraints → modified. User store resolved: PostgreSQL 17 in
+    every environment; local development uses `compose.yaml` at the repository root with image
+    `pgvector/pgvector:pg17`; automated tests use Testcontainers with the same image; H2 and other
+    embedded databases MUST NOT be used. Added: schema created and changed only by versioned
+    Flyway migrations in `backend/src/main/resources/db/migration` (V1__..., V2__...); Hibernate
+    DDL auto-generation and library schema auto-initialization MUST be off; DB connection settings
+    come from `.env` (`DB_URL`, `DB_USERNAME`, `DB_PASSWORD`) with placeholders in `.env.example`.
+  - Development Workflow and Quality Gates → modified. Added: backend tests need a running Docker
+    engine (Testcontainers), and `CLAUDE.md` MUST say so and list the docker compose commands.
+    The bot sign-up mitigation gate now cites the recorded baseline (Principle VI).
+
+Added sections: none. Removed sections: none. Renamed principles: none.
+
+Resolved deferred items:
+  - TODO(USER_STORE): PostgreSQL 17 (see Technology and Configuration Constraints).
 
 Follow-up required (outside this command's write scope; not edited here):
-  - 001-prd.md Section 8 (API (Draft)): document the `thinking` SSE event alongside `token`, and
-    note that it is gated by `support.reply.thinking.enabled`. Required before implementation
-    (Principle V).
-  - specs/001-tech-support-chat/contracts/sse-events.md: add the `thinking` event (payload shape,
-    ordering relative to `token`/terminal events, absence when the flag is off). Required before
-    implementation (Principle V).
-  - CLAUDE.md architecture notes: mention the `thinking` SSE event, the separate thinking bubble,
-    that thinking is excluded from chat memory, and the `support.reply.thinking.enabled` flag.
-
-Carried-over items from 2.0.0 (still open, unchanged by this amendment):
-  - TODO(USER_STORE) and the other deferred auth decisions listed in 002-prd-user-auth.md
-    Section 13.
+  - 002-prd-user-auth.md Section 13 (Open Questions): record answers for user store
+    (PostgreSQL 17 everywhere, Docker Compose locally, Testcontainers in tests), session mechanism
+    (server-side servlet session cookie, no JWT), session lifetime (8 h idle, 7 days absolute),
+    password reset (deferred; future), and email verification (not in this iteration; revisit
+    before public open registration, together with CAPTCHA). Also update Section 5 and FR 11 and
+    the `/api/auth/password-reset*` rows in Section 9 to mark password reset as future, and note
+    the per-IP sign-up limit (5 per hour). Open registration, anonymous trial, restart ownership,
+    and social login remain open questions there.
+  - CLAUDE.md: state that backend tests need a running Docker engine (Testcontainers); list the
+    docker compose commands (for example `docker compose up -d`, `docker compose down`,
+    `docker compose logs -f`); mention PostgreSQL 17, Flyway migrations, and the `DB_*` settings.
+  - .env.example: add `DB_URL`, `DB_USERNAME`, and `DB_PASSWORD` with placeholder values.
+  - compose.yaml (repository root, new) and backend configuration (Flyway, `ddl-auto=none`,
+    schema auto-initialization off) belong to feature 002 implementation, not this command.
 -->
 
 # Caramel AI Tech Support Chat Assistant Constitution
@@ -64,6 +79,7 @@ the current task:
 - Multi-factor authentication.
 - Roles, permissions, teams, or organization accounts.
 - An admin UI for managing users.
+- Password reset by email (future).
 
 **Rationale**: Fixed scope keeps the MVP shippable and prevents speculative infrastructure. Auth is
 the one exclusion reversed in v2.0.0, and only for the scope in `002-prd-user-auth.md`.
@@ -71,7 +87,8 @@ the one exclusion reversed in v2.0.0, and only for the scope in `002-prd-user-au
 ### II. Secrets Stay in the Backend
 
 All secrets MUST be read by the backend only. This includes the Google AI Studio key
-(`GOOGLE_API_KEY`), any session signing key, and any SMTP credentials. The backend loads them from
+(`GOOGLE_API_KEY`), the database password (`DB_PASSWORD`), and any session signing key or SMTP
+credentials that a later feature adds. The backend loads them from
 a `.env` file at the project root at startup, or from the shell or container environment.
 
 - No secret MUST appear in frontend code, API responses, logs, error messages, or
@@ -177,23 +194,29 @@ changes.
   logged, or returned.
 - Passwords MUST be 12 to 128 characters. Composition rules MUST NOT be imposed. Passwords on a
   common-password list MUST be rejected.
-- Session credentials MUST be carried in an `HttpOnly`, `Secure`, `SameSite=Lax` (or stricter)
-  cookie. Session tokens MUST NOT be stored in `localStorage` or `sessionStorage`. The `Secure`
+- The session MUST be a server-side servlet session carried by an `HttpOnly`, `Secure`,
+  `SameSite=Lax` (or stricter) cookie. JWTs or other stateless bearer tokens MUST NOT be used for
+  sessions. Session tokens MUST NOT be stored in `localStorage` or `sessionStorage`. The `Secure`
   flag MAY be relaxed for local HTTP development, by configuration only.
+- A session MUST expire after 8 hours of inactivity (idle timeout) and 7 days after sign-in
+  (absolute timeout), whichever comes first. Both values MUST be set in configuration.
 - Because sessions are cookie-based, state-changing requests (`POST`, `DELETE`) MUST carry a valid
   CSRF token. A missing or invalid token MUST return `403`.
 - Sign-in failures MUST return the same message for an unknown email and for a wrong password.
   Sign-in and sign-up attempts MUST be rate limited per client IP address and per account. Failed
   sign-ins MUST trigger a lockout or increasing delay.
+- The baseline bot sign-up mitigation is a per-IP sign-up limit of 5 sign-ups per hour. Email
+  verification and CAPTCHA are out of scope for this iteration, and MUST be revisited before any
+  public deployment with open registration.
 - Chat usage MUST be rate limited per authenticated user, not per IP address.
 - A conversation MUST be bound to the user who first used its `conversationId`. Any other user's
   request for that conversation MUST return `404`, not `403`, so the response does not reveal that
   the ID exists.
 - Logs MUST NOT contain passwords, session identifiers, or reset tokens. Email addresses MAY be
-  logged only for security events. If password reset is delivered, reset tokens MUST be single-use
-  and time-limited.
-- User accounts MUST persist across backend restarts in a durable store. The store technology MUST
-  be recorded in `002-prd-user-auth.md` before implementation.
+  logged only for security events. Password reset is out of scope for this iteration
+  (Principle I). If it is added later, reset tokens MUST be single-use and time-limited.
+- User accounts MUST persist across backend restarts in PostgreSQL 17 (see Technology and
+  Configuration Constraints).
 - Before merge, automated tests MUST cover: `401` for unauthenticated calls to both chat endpoints;
   `404` for cross-user read, continue, and delete; password storage as a hash only; and the session
   cookie's `HttpOnly` flag.
@@ -215,8 +238,18 @@ shared-NAT penalty of per-IP limits. Generic sign-in errors prevent account enum
 - Chat memory and conversation ownership bindings are process-local. A server restart clears them.
   This is an accepted MVP limitation, not a defect.
 - User accounts are the one durable data store in the MVP. They MUST persist across restarts
-  (Principle VI). Their store technology is an open decision in `002-prd-user-auth.md` and MUST
-  be recorded there before implementation.
+  (Principle VI) and MUST be stored in PostgreSQL 17 in every environment.
+  - Local development runs the database from a Docker Compose file at the repository root
+    (`compose.yaml`), using the image `pgvector/pgvector:pg17`, so later features can use the
+    vector extension without changing images.
+  - Automated tests MUST use Testcontainers with the same image.
+  - H2 and other embedded databases MUST NOT be used, in any environment or test.
+- The database schema MUST be created and changed only by versioned Flyway migrations in
+  `backend/src/main/resources/db/migration` (`V1__...`, `V2__...`). Hibernate DDL auto-generation
+  and library schema auto-initialization (for example Spring Session or Spring AI JDBC schema
+  initializers) MUST be turned off.
+- Database connection settings MUST come from `.env` as `DB_URL`, `DB_USERNAME`, and
+  `DB_PASSWORD`, with placeholder values in `.env.example`. They MUST NOT be hardcoded.
 
 ## Development Workflow and Quality Gates
 
@@ -231,8 +264,12 @@ shared-NAT penalty of per-IP limits. Generic sign-in errors prevent account enum
 - Pull requests MUST state how the change was verified.
 - Before any public deployment, rate limiting and abuse protection for the chat and auth endpoints
   MUST be decided and implemented. Per-user chat limits and per-IP plus per-account sign-in and
-  sign-up limits form the baseline. Bot sign-up mitigation (stricter sign-up limits, email
-  verification, or CAPTCHA) MUST be decided before public deployment with open registration.
+  sign-up limits form the baseline. The recorded bot sign-up baseline is a per-IP limit of 5
+  sign-ups per hour (Principle VI). Email verification and CAPTCHA MUST be revisited before any
+  public deployment with open registration.
+- Backend tests need a running Docker engine, because they use Testcontainers. `CLAUDE.md` MUST
+  say so and MUST list the docker compose commands for starting, stopping, and inspecting the
+  local database.
 - Once the Spring Boot and React projects are scaffolded, `CLAUDE.md` MUST be updated with the real
   build, lint, and test commands, including how to run a single test. Until then, no build or test
   commands may be assumed.
@@ -257,4 +294,4 @@ I through VI and with the Technology and Quality Gates sections. Each violation 
 waived in the pull request with a recorded reason. Any complexity beyond the PRDs MUST be justified
 in writing.
 
-**Version**: 2.1.0 | **Ratified**: 2026-11-14 | **Last Amended**: 2026-11-28
+**Version**: 2.2.0 | **Ratified**: 2026-11-14 | **Last Amended**: 2026-11-28
