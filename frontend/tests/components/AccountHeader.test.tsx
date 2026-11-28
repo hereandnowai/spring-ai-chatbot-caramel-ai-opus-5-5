@@ -23,6 +23,10 @@ describe('AccountHeader (FR-033)', () => {
       signUp: vi.fn(),
       signOut,
       registerBeforeSignOut: vi.fn(() => () => {}),
+      sessionExpired: false,
+      markSessionExpired: vi.fn(),
+      checkError: null,
+      retryCheck: vi.fn(),
     });
   });
 

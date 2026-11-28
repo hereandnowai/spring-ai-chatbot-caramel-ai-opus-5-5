@@ -11,6 +11,20 @@ export type BeforeSignOut = () => Promise<unknown> | void;
 export interface AuthState {
   status: AuthStatus;
   user: AuthUser | null;
+  /**
+   * The server answered `401` while signed in. `status` stays `signedIn`, so the chat stays mounted
+   * under the sign-in dialog (FR-015, research A-18). A sign-in or sign-up clears it.
+   */
+  sessionExpired: boolean;
+  /** Marks the session as expired. Called by the chat on a `401`. */
+  markSessionExpired: () => void;
+  /**
+   * Set when the session check on load could not be made (FR-034). `status` stays `loading`, so no
+   * sign-in form and no chat are shown until `retryCheck` succeeds.
+   */
+  checkError: string | null;
+  /** Runs the session check again after `checkError`. */
+  retryCheck: () => void;
   /** Creates an account and signs in. Re-throws the client error so the form can show it. */
   signUp: (email: string, password: string) => Promise<void>;
   /** Signs in. Re-throws the client error so the form can show it. */
@@ -34,6 +48,10 @@ const AuthContext = createContext<AuthState | null>(null);
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [status, setStatus] = useState<AuthStatus>('loading');
   const [user, setUser] = useState<AuthUser | null>(null);
+  const [sessionExpired, setSessionExpired] = useState(false);
+  const [checkError, setCheckError] = useState<string | null>(null);
+  // Each change runs the session check once more (FR-034 "Try again").
+  const [checkAttempt, setCheckAttempt] = useState(0);
 
   useEffect(() => {
     let active = true;
@@ -42,28 +60,40 @@ export function AuthProvider({ children }: { children: ReactNode }) {
         if (!active) {
           return;
         }
+        setCheckError(null);
         setUser(current);
         setStatus(current ? 'signedIn' : 'signedOut');
       },
       () => {
-        // The check could not be made. Stay in `loading`; the retry path comes with the session
-        // check screen (FR-034).
+        // The check could not be made. Stay in `loading` and offer a retry (FR-034).
+        if (active) {
+          setCheckError('We could not check your session. Check your connection and try again.');
+        }
       },
     );
     return () => {
       active = false;
     };
+  }, [checkAttempt]);
+
+  const retryCheck = useCallback(() => {
+    setCheckError(null);
+    setCheckAttempt((n) => n + 1);
   }, []);
+
+  const markSessionExpired = useCallback(() => setSessionExpired(true), []);
 
   const signUp = useCallback(async (email: string, password: string) => {
     const created = await register(email, password);
     setUser(created);
+    setSessionExpired(false);
     setStatus('signedIn');
   }, []);
 
   const signIn = useCallback(async (email: string, password: string) => {
     const signedIn = await login(email, password);
     setUser(signedIn);
+    setSessionExpired(false);
     setStatus('signedIn');
   }, []);
 
@@ -90,12 +120,24 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       // The user asked to leave; the screen signs out even if the server could not be told.
     }
     setUser(null);
+    setSessionExpired(false);
     setStatus('signedOut');
   }, []);
 
   const value = useMemo<AuthState>(
-    () => ({ status, user, signUp, signIn, signOut, registerBeforeSignOut }),
-    [status, user, signUp, signIn, signOut, registerBeforeSignOut],
+    () => ({
+      status,
+      user,
+      sessionExpired,
+      markSessionExpired,
+      checkError,
+      retryCheck,
+      signUp,
+      signIn,
+      signOut,
+      registerBeforeSignOut,
+    }),
+    [status, user, sessionExpired, markSessionExpired, checkError, retryCheck, signUp, signIn, signOut, registerBeforeSignOut],
   );
   return <AuthContext.Provider value={value}>{children}</AuthContext.Provider>;
 }

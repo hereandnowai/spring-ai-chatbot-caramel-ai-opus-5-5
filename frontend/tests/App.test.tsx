@@ -2,13 +2,13 @@ import { act, render, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { beforeEach, describe, expect, it, vi } from 'vitest';
 import App from '../src/App';
-import { clearConversation, streamChat } from '../src/api/chatClient';
-import { logout, me, register } from '../src/auth/authClient';
+import { SessionExpiredError, clearConversation, streamChat } from '../src/api/chatClient';
+import { AuthNetworkError, login, logout, me, register } from '../src/auth/authClient';
 import type { AuthUser } from '../src/types/auth';
 
 vi.mock('../src/auth/authClient', async (importOriginal) => {
   const actual = await importOriginal<typeof import('../src/auth/authClient')>();
-  return { ...actual, me: vi.fn(), register: vi.fn(), logout: vi.fn() };
+  return { ...actual, me: vi.fn(), register: vi.fn(), login: vi.fn(), logout: vi.fn() };
 });
 
 vi.mock('../src/api/chatClient', async (importOriginal) => {
@@ -23,6 +23,7 @@ describe('App (US1)', () => {
   beforeEach(() => {
     vi.mocked(me).mockReset();
     vi.mocked(register).mockReset();
+    vi.mocked(login).mockReset();
     vi.mocked(logout).mockReset();
     vi.mocked(logout).mockResolvedValue(undefined);
     vi.mocked(streamChat).mockReset();
@@ -136,6 +137,95 @@ describe('App (US1)', () => {
       await user.click(screen.getByRole('button', { name: 'Sign out' }));
 
       await waitFor(() => expect(calls).toEqual([`clear:${conversationId}`, 'logout']));
+    });
+  });
+
+  describe('session restore and expiry (US3)', () => {
+    it('while me() is pending, renders only "Checking your session…" (scenario 4)', async () => {
+      let answer: (user: AuthUser | null) => void = () => {};
+      vi.mocked(me).mockReturnValue(new Promise((resolve) => (answer = resolve)));
+
+      render(<App />);
+
+      expect(screen.getByRole('status')).toHaveTextContent('Checking your session…');
+      expect(screen.queryByRole('button')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Email')).not.toBeInTheDocument();
+      expect(screen.queryByLabelText(MESSAGE_BOX)).not.toBeInTheDocument();
+      await act(async () => answer(null));
+    });
+
+    it('when me() fails, shows an error with "Try again" and keeps the chat hidden (FR-034)', async () => {
+      const user = userEvent.setup();
+      vi.mocked(me).mockRejectedValueOnce(new AuthNetworkError()).mockResolvedValueOnce(ana);
+
+      render(<App />);
+
+      const retry = await screen.findByRole('button', { name: 'Try again' });
+      expect(screen.getByRole('alert')).toBeInTheDocument();
+      expect(screen.queryByLabelText(MESSAGE_BOX)).not.toBeInTheDocument();
+      expect(screen.queryByLabelText('Email')).not.toBeInTheDocument();
+
+      await user.click(retry);
+
+      expect(await screen.findByLabelText(MESSAGE_BOX)).toBeInTheDocument();
+      expect(me).toHaveBeenCalledTimes(2);
+    });
+
+    it('when me() returns a user, opens the chat without a sign-in (reload restore, scenario 1)', async () => {
+      vi.mocked(me).mockResolvedValue(ana);
+
+      render(<App />);
+
+      expect(await screen.findByLabelText(MESSAGE_BOX)).toBeInTheDocument();
+      expect(screen.queryByLabelText('Password')).not.toBeInTheDocument();
+      expect(login).not.toHaveBeenCalled();
+    });
+
+    it('an expired session opens the dialog above the kept transcript and the draft can be sent after sign-in (scenarios 2, 3)', async () => {
+      const user = userEvent.setup();
+      vi.mocked(me).mockResolvedValue(ana);
+      vi.mocked(login).mockResolvedValue(ana);
+      vi.mocked(streamChat)
+        .mockImplementationOnce(async ({ onEvent }) => {
+          onEvent({ type: 'token', text: 'First answer.' });
+          onEvent({ type: 'done' });
+        })
+        .mockRejectedValueOnce(new SessionExpiredError())
+        .mockImplementationOnce(async ({ onEvent }) => {
+          onEvent({ type: 'token', text: 'Second answer.' });
+          onEvent({ type: 'done' });
+        });
+      render(<App />);
+
+      await user.type(await screen.findByLabelText(MESSAGE_BOX), 'First question');
+      await user.click(screen.getByRole('button', { name: 'Send' }));
+      expect(await screen.findByText('First answer.')).toBeInTheDocument();
+
+      await user.type(screen.getByLabelText(MESSAGE_BOX), 'Second question');
+      await user.click(screen.getByRole('button', { name: 'Send' }));
+
+      const dialog = await screen.findByRole('dialog', { name: 'Your session has expired' });
+      expect(screen.getByText('First question')).toBeInTheDocument();
+      expect(screen.getByText('First answer.')).toBeInTheDocument();
+      expect(screen.getByLabelText(MESSAGE_BOX)).toHaveValue('Second question');
+      // The refused turn is not shown as a message or as a failed reply.
+      expect(screen.queryByText('Your session has expired. Please sign in again.')).not.toBeInTheDocument();
+      expect(within(dialog).getByLabelText('Email')).toHaveValue('ana@example.com');
+
+      await user.type(within(dialog).getByLabelText('Password'), 'correct-horse-battery-staple-42');
+      await user.click(within(dialog).getByRole('button', { name: 'Sign in' }));
+
+      await waitFor(() => expect(screen.queryByRole('dialog')).not.toBeInTheDocument());
+      expect(login).toHaveBeenCalledWith('ana@example.com', 'correct-horse-battery-staple-42');
+      expect(screen.getByText('First answer.')).toBeInTheDocument();
+      expect(screen.getByLabelText(MESSAGE_BOX)).toHaveValue('Second question');
+
+      await user.click(screen.getByRole('button', { name: 'Send' }));
+
+      expect(await screen.findByText('Second answer.')).toBeInTheDocument();
+      const calls = vi.mocked(streamChat).mock.calls.map(([args]) => [args.conversationId, args.message]);
+      expect(calls[2][1]).toBe('Second question');
+      expect(calls[2][0]).toBe(calls[0][0]);
     });
   });
 });

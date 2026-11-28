@@ -1,3 +1,4 @@
+import { withCsrfRetry } from '../auth/authClient';
 import type { ApiError, ChatErrorCode, ChatEvent } from '../types/chat';
 import { xsrfHeaders } from './csrf';
 import { FALLBACK_MESSAGES } from './errorMessages';
@@ -19,6 +20,18 @@ export class ChatApiError extends Error {
   }
 }
 
+/**
+ * The server answered `401`: the session expired or was ended (FR-015). Raised before any event is
+ * parsed, so the turn was never accepted. It is never shown as a failed reply: `useChat` puts the
+ * text back in the message box and asks for a new sign-in.
+ */
+export class SessionExpiredError extends Error {
+  constructor() {
+    super('Your session has expired. Please sign in again.');
+    this.name = 'SessionExpiredError';
+  }
+}
+
 export interface StreamChatArgs {
   conversationId: string;
   message: string;
@@ -32,21 +45,27 @@ export interface StreamChatArgs {
  * Uses fetch rather than EventSource, because EventSource can only send GET requests
  * (research R-13). Resolves when the body ends. It does not retry: retry is a user action
  * (spec FR-017). The session cookie goes with the request, and the CSRF token is read from its
- * cookie at call time (research A-5).
+ * cookie at call time (research A-5). A stale CSRF token is refreshed and the request sent once
+ * more; a `401` throws {@link SessionExpiredError}.
  */
 export async function streamChat({ conversationId, message, signal, onEvent }: StreamChatArgs): Promise<void> {
-  const response = await fetch('/api/chat', {
-    method: 'POST',
-    headers: {
-      'Content-Type': 'application/json',
-      Accept: 'text/event-stream',
-      ...xsrfHeaders(),
-    },
-    credentials: 'same-origin',
-    body: JSON.stringify({ conversationId, message }),
-    signal,
-  });
+  const response = await withCsrfRetry(() =>
+    fetch('/api/chat', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Accept: 'text/event-stream',
+        ...xsrfHeaders(),
+      },
+      credentials: 'same-origin',
+      body: JSON.stringify({ conversationId, message }),
+      signal,
+    }),
+  );
 
+  if (response.status === 401) {
+    throw new SessionExpiredError();
+  }
   if (!response.ok) {
     throw new ChatApiError(await readApiError(response));
   }
@@ -75,13 +94,23 @@ export async function streamChat({ conversationId, message, signal, onEvent }: S
   }
 }
 
-/** Removes the conversation's memory on the server (New chat, FR-013). Callers ignore failures. */
+/**
+ * Removes the conversation's memory on the server (New chat, FR-013). Best effort: it never
+ * rejects, whether the session expired (`401`), the conversation is unknown (`404`), or the
+ * network failed. The server also expires idle conversations.
+ */
 export async function clearConversation(conversationId: string): Promise<void> {
-  await fetch(`/api/chat/${encodeURIComponent(conversationId)}`, {
-    method: 'DELETE',
-    headers: xsrfHeaders(),
-    credentials: 'same-origin',
-  });
+  try {
+    await withCsrfRetry(() =>
+      fetch(`/api/chat/${encodeURIComponent(conversationId)}`, {
+        method: 'DELETE',
+        headers: xsrfHeaders(),
+        credentials: 'same-origin',
+      }),
+    );
+  } catch {
+    // Ignored on purpose: see above.
+  }
 }
 
 async function readApiError(response: Response): Promise<ApiError> {

@@ -4,15 +4,18 @@ import { MAX_MESSAGE_CHARS } from '../hooks/useChat';
 
 interface Props {
   disabled: boolean;
+  /** The draft. `useChat` owns it, so it survives an expired session (FR-015, research A-18). */
+  value: string;
+  onChange: (text: string) => void;
   onSend: (text: string) => void;
 }
 
 /**
  * The message input. It is disabled while a reply streams (spec edge case) and blocks empty and
- * over-long messages with a reason (spec FR-020).
+ * over-long messages with a reason (spec FR-020). It is controlled: it never clears the text
+ * itself; the owner of `value` does that once the message is accepted.
  */
-export function Composer({ disabled, onSend }: Props) {
-  const [text, setText] = useState('');
+export function Composer({ disabled, value, onChange, onSend }: Props) {
   const [notice, setNotice] = useState<string | null>(null);
 
   function submit(event: FormEvent<HTMLFormElement>) {
@@ -20,7 +23,7 @@ export function Composer({ disabled, onSend }: Props) {
     if (disabled) {
       return;
     }
-    const trimmed = text.trim();
+    const trimmed = value.trim();
     if (trimmed === '') {
       setNotice('Type a question before sending.');
       return;
@@ -29,9 +32,8 @@ export function Composer({ disabled, onSend }: Props) {
       setNotice(`Your message is longer than ${MAX_MESSAGE_CHARS.toLocaleString('en-US')} characters. Please shorten it.`);
       return;
     }
-    onSend(trimmed);
-    setText('');
     setNotice(null);
+    onSend(value);
   }
 
   return (
@@ -42,8 +44,8 @@ export function Composer({ disabled, onSend }: Props) {
       <textarea
         id="composer-input"
         className="composer__input"
-        value={text}
-        onChange={(e) => setText(e.target.value)}
+        value={value}
+        onChange={(e) => onChange(e.target.value)}
         disabled={disabled}
         rows={3}
         placeholder="For example: why do I get a 429 error on my requests?"

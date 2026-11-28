@@ -1,6 +1,7 @@
 import { AuthProvider, useAuth } from './auth/AuthProvider';
 import { AuthScreen } from './components/AuthScreen';
 import { ChatWindow } from './components/ChatWindow';
+import { SessionCheck } from './components/SessionCheck';
 
 export default function App() {
   return (
@@ -10,9 +11,12 @@ export default function App() {
   );
 }
 
-/** Chooses the screen from the session state (research A-18): check, sign-in or sign-up, or chat. */
+/**
+ * Chooses the screen from the session state (research A-18): check, sign-in or sign-up, or chat.
+ * The chat stays mounted while the session is expired; it shows its own sign-in dialog.
+ */
 function Screen() {
-  const { status } = useAuth();
+  const { status, checkError, retryCheck } = useAuth();
 
   if (status === 'signedIn') {
     return <ChatWindow />;
@@ -24,7 +28,7 @@ function Screen() {
         <h1>Caramel AI Tech Support</h1>
       </header>
       {status === 'loading' ? (
-        <p className="bubble__note">Checking your session…</p>
+        <SessionCheck error={checkError} onRetry={retryCheck} />
       ) : (
         <AuthScreen />
       )}

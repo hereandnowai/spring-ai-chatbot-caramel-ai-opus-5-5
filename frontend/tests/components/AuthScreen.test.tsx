@@ -25,6 +25,10 @@ describe('AuthScreen (FR-032, US1 scenario 6)', () => {
       signUp,
       signOut: vi.fn(),
       registerBeforeSignOut: vi.fn(() => () => {}),
+      sessionExpired: false,
+      markSessionExpired: vi.fn(),
+      checkError: null,
+      retryCheck: vi.fn(),
     });
   });
 

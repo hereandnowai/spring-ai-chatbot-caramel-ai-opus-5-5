@@ -165,4 +165,55 @@ describe('AuthProvider', () => {
     expect(result.current.status).toBe('signedOut');
     expect(result.current.user).toBeNull();
   });
+
+  describe('session expiry and the session check (FR-015, FR-034)', () => {
+    const ben = { id: 'id-2', email: 'ben@example.com' };
+
+    it('markSessionExpired sets sessionExpired and keeps status signedIn', async () => {
+      vi.mocked(me).mockResolvedValue(ana);
+      const { result } = renderHook(() => useAuth(), { wrapper });
+      await waitFor(() => expect(result.current.status).toBe('signedIn'));
+      expect(result.current.sessionExpired).toBe(false);
+
+      act(() => result.current.markSessionExpired());
+
+      expect(result.current.sessionExpired).toBe(true);
+      expect(result.current.status).toBe('signedIn');
+      expect(result.current.user).toEqual(ana);
+    });
+
+    it('a later signIn clears sessionExpired and replaces the user', async () => {
+      vi.mocked(me).mockResolvedValue(ana);
+      vi.mocked(login).mockResolvedValue(ben);
+      const { result } = renderHook(() => useAuth(), { wrapper });
+      await waitFor(() => expect(result.current.status).toBe('signedIn'));
+      act(() => result.current.markSessionExpired());
+
+      await act(async () => {
+        await result.current.signIn('ben@example.com', 'correct-horse-battery-staple-42');
+      });
+
+      expect(result.current.sessionExpired).toBe(false);
+      expect(result.current.status).toBe('signedIn');
+      expect(result.current.user).toEqual(ben);
+    });
+
+    it('when me() throws AuthNetworkError, stays loading with checkError, and retryCheck asks again', async () => {
+      vi.mocked(me).mockRejectedValueOnce(new AuthNetworkError());
+      const { result } = renderHook(() => useAuth(), { wrapper });
+      await waitFor(() => expect(result.current.checkError).toBeTruthy());
+      expect(result.current.status).toBe('loading');
+      expect(me).toHaveBeenCalledTimes(1);
+
+      vi.mocked(me).mockResolvedValueOnce(ana);
+      await act(async () => {
+        result.current.retryCheck();
+      });
+
+      await waitFor(() => expect(result.current.status).toBe('signedIn'));
+      expect(me).toHaveBeenCalledTimes(2);
+      expect(result.current.checkError).toBeNull();
+      expect(result.current.user).toEqual(ana);
+    });
+  });
 });

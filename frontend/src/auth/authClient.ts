@@ -75,7 +75,16 @@ async function postCredentials(url: string, email: string, password: string): Pr
  * as it is.
  */
 async function postWithCsrfRetry(url: string, buildInit: () => RequestInit): Promise<Response> {
-  const response = await send(url, buildInit());
+  return withCsrfRetry(() => send(url, buildInit()));
+}
+
+/**
+ * Runs `request`. If it answers `403 CSRF_INVALID`, it refreshes the `XSRF-TOKEN` cookie with one
+ * `GET /api/auth/me` and runs `request` once more, so the caller must read the header from the
+ * cookie inside `request`. A second `403` is returned as it is. Shared with `chatClient.ts`.
+ */
+export async function withCsrfRetry(request: () => Promise<Response>): Promise<Response> {
+  const response = await request();
   if (response.status !== 403 || !(await isCsrfInvalid(response))) {
     return response;
   }
@@ -84,7 +93,7 @@ async function postWithCsrfRetry(url: string, buildInit: () => RequestInit): Pro
   } catch {
     // The refresh is best effort; the retry below reports the real outcome.
   }
-  return send(url, buildInit());
+  return request();
 }
 
 async function isCsrfInvalid(response: Response): Promise<boolean> {

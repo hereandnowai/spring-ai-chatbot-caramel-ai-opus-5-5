@@ -1,5 +1,5 @@
-import { useCallback, useRef, useState } from 'react';
-import { ChatApiError, clearConversation, streamChat } from '../api/chatClient';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import { ChatApiError, SessionExpiredError, clearConversation, streamChat } from '../api/chatClient';
 import { FALLBACK_MESSAGES } from '../api/errorMessages';
 import type { ChatFailure, ChatMessage } from '../types/chat';
 
@@ -8,19 +8,54 @@ export const MAX_MESSAGE_CHARS = 4000;
 
 export type ChatPhase = 'idle' | 'sending' | 'streaming';
 
+export interface UseChatOptions {
+  /** The signed-in user. A change clears the transcript and starts a new conversation. */
+  userId?: string;
+  /** Called when the server answers `401`: the session expired or was ended (FR-015). */
+  onSessionExpired?: () => void;
+}
+
+/** How one reply attempt ended, as far as the caller needs to know. */
+type ReplyOutcome = 'finished' | 'sessionExpired';
+
 /**
  * Owns one chat session: the transcript, the phase, and the conversation id.
  *
  * The conversation id is kept only in memory, so a page reload starts a new conversation
  * (data-model.md; no persistence, Constitution I). New chat replaces it.
+ *
+ * It also owns the composer's draft, so the text survives an expired session: when the server
+ * answers `401`, the refused turn is removed, its text goes back into the draft, and
+ * `onSessionExpired` is called (FR-015, research A-18). A different `userId` starts over with an
+ * empty transcript and a new conversation, but keeps the draft (spec Edge Cases).
  */
-export function useChat() {
+export function useChat(options: UseChatOptions = {}) {
+  const { userId, onSessionExpired } = options;
   // crypto.randomUUID needs a secure context (https or localhost).
   const [conversationId, setConversationId] = useState<string>(() => crypto.randomUUID());
   const [messages, setMessages] = useState<ChatMessage[]>([]);
   const [phase, setPhase] = useState<ChatPhase>('idle');
   // Holds the in-flight request. Its presence also blocks a second send or retry synchronously.
   const inFlight = useRef<AbortController | null>(null);
+  const [draft, setDraft] = useState('');
+  // Read at call time, so a new callback identity does not rebuild send and retry.
+  const onSessionExpiredRef = useRef(onSessionExpired);
+  useEffect(() => {
+    onSessionExpiredRef.current = onSessionExpired;
+  }, [onSessionExpired]);
+
+  // A different user signed in: drop the previous user's transcript and conversation.
+  const previousUserId = useRef(userId);
+  useEffect(() => {
+    if (previousUserId.current === userId) {
+      return;
+    }
+    previousUserId.current = userId;
+    inFlight.current?.abort();
+    setConversationId(crypto.randomUUID());
+    setMessages([]);
+    setPhase('idle');
+  }, [userId]);
 
   const patch = useCallback((id: string, change: (m: ChatMessage) => ChatMessage) => {
     setMessages((prev) => prev.map((m) => (m.id === id ? change(m) : m)));
@@ -29,10 +64,11 @@ export function useChat() {
   /**
    * Streams the reply for `text` into the assistant message `assistantId`. Every outcome ends
    * with the reply marked complete, interrupted, or failed. The user's text is never discarded
-   * (spec FR-017).
+   * (spec FR-017). A `401` leaves the reply untouched and returns `'sessionExpired'`, so the
+   * caller decides what happens to the turn.
    */
   const runReply = useCallback(
-    async (text: string, assistantId: string) => {
+    async (text: string, assistantId: string): Promise<ReplyOutcome> => {
       const controller = new AbortController();
       inFlight.current = controller;
       setPhase('sending');
@@ -100,11 +136,15 @@ export function useChat() {
           fail({ code: 'INTERNAL_ERROR', message: FALLBACK_MESSAGES.INTERNAL_ERROR }, false);
         }
       } catch (err) {
+        if (err instanceof SessionExpiredError && !controller.signal.aborted) {
+          return 'sessionExpired';
+        }
         fail(controller.signal.aborted ? undefined : failureFrom(err), controller.signal.aborted);
       } finally {
         inFlight.current = null;
         setPhase('idle');
       }
+      return 'finished';
     },
     [conversationId, patch],
   );
@@ -116,13 +156,20 @@ export function useChat() {
         return;
       }
 
+      const userMessageId = crypto.randomUUID();
       const assistantId = crypto.randomUUID();
+      setDraft('');
       setMessages((prev) => [
         ...prev,
-        { id: crypto.randomUUID(), role: 'user', content: text, status: 'complete' },
+        { id: userMessageId, role: 'user', content: text, status: 'complete' },
         { id: assistantId, role: 'assistant', content: '', status: 'streaming' },
       ]);
-      await runReply(text, assistantId);
+      if ((await runReply(text, assistantId)) === 'sessionExpired') {
+        // The server refused the turn before streaming: remove it and give the text back.
+        setMessages((prev) => prev.filter((m) => m.id !== userMessageId && m.id !== assistantId));
+        setDraft(raw);
+        onSessionExpiredRef.current?.();
+      }
     },
     [runReply],
   );
@@ -155,7 +202,11 @@ export function useChat() {
         thinkingStartedAt: undefined,
         thinkingEndedAt: undefined,
       }));
-      await runReply(question.content, assistantId);
+      if ((await runReply(question.content, assistantId)) === 'sessionExpired') {
+        // Still retryable after the user signs in again. The expiry is not shown as its error.
+        patch(assistantId, (m) => ({ ...m, status: 'failed', error: undefined }));
+        onSessionExpiredRef.current?.();
+      }
     },
     [messages, patch, runReply],
   );
@@ -173,7 +224,7 @@ export function useChat() {
     setPhase('idle');
   }, [conversationId]);
 
-  return { conversationId, messages, phase, send, retry, reset };
+  return { conversationId, messages, phase, draft, setDraft, send, retry, reset };
 }
 
 function failureFrom(err: unknown): ChatFailure {

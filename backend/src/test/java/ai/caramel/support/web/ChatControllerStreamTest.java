@@ -12,6 +12,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import ai.caramel.support.AuthTestSupport;
 import ai.caramel.support.TestSettings;
+import ai.caramel.support.auth.AuthProperties;
 import ai.caramel.support.auth.SecurityConfig;
 import ai.caramel.support.chat.ChatErrorCode;
 import ai.caramel.support.chat.ChatEvent;
@@ -19,6 +20,8 @@ import ai.caramel.support.chat.ChatFailure;
 import ai.caramel.support.chat.ChatService;
 import ai.caramel.support.config.SupportProperties;
 import java.time.Clock;
+import java.util.ArrayList;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.TestConfiguration;
@@ -31,6 +34,8 @@ import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
 import reactor.core.publisher.Flux;
+import tools.jackson.databind.JsonNode;
+import tools.jackson.databind.ObjectMapper;
 
 /**
  * SSE framing and request validation for {@code POST /api/chat}, with the service stubbed.
@@ -47,6 +52,8 @@ class ChatControllerStreamTest {
     // JUnit creates a new instance per test method, so each method signs in as a fresh user.
     private final String userId = AuthTestSupport.newUserId();
 
+    private final ObjectMapper objectMapper = new ObjectMapper();
+
     @MockitoBean
     private ChatService chatService;
 
@@ -59,7 +66,7 @@ class ChatControllerStreamTest {
 
     /**
      * {@code @WebMvcTest} includes servlet filters, so {@link RateLimitFilter} is created here and
-     * needs its settings and clock.
+     * needs its settings and clock. The security chain also needs {@link AuthProperties}.
      */
     @TestConfiguration
     static class FilterDependencies {
@@ -72,6 +79,12 @@ class ChatControllerStreamTest {
         @Bean
         Clock clock() {
             return Clock.systemUTC();
+        }
+
+        /** The security chain's absolute-timeout filter needs it; the slice does not bind it. */
+        @Bean
+        AuthProperties authProperties() {
+            return AuthProperties.defaults();
         }
     }
 
@@ -181,6 +194,69 @@ class ChatControllerStreamTest {
                         .accept(MediaType.TEXT_EVENT_STREAM) // as the real client sends it
                         .content(validRequest(tooLong)))
                 .andExpect(status().isBadRequest());
+    }
+
+    /**
+     * SC-012, FR-037: with sign-in in place, a reply still uses exactly the 001/003 event names and
+     * data shapes (specs/001-tech-support-chat/contracts/sse-events.md).
+     */
+    @Test
+    void signedInReplyKeepsTheThinkingTokenDoneContract() throws Exception {
+        when(chatService.stream(eq(CONVERSATION), eq("hi"))).thenReturn(Flux.just(
+                new ChatEvent.Thinking("t"), new ChatEvent.Token("a"), new ChatEvent.Done()));
+
+        List<String[]> frames = frames(streamBody(validRequest("hi")));
+
+        assertThat(frames).extracting(frame -> frame[0]).containsExactly("thinking", "token", "done");
+        assertThat(jsonOf(frames.get(0)).isString()).isTrue();
+        assertThat(jsonOf(frames.get(0)).asString()).isEqualTo("t");
+        assertThat(jsonOf(frames.get(1)).isString()).isTrue();
+        assertThat(jsonOf(frames.get(1)).asString()).isEqualTo("a");
+        JsonNode done = jsonOf(frames.get(2));
+        assertThat(done.isObject()).isTrue();
+        assertThat(done.size()).as("done data is {}").isZero();
+    }
+
+    @Test
+    void signedInReplyKeepsTheTokenErrorContract() throws Exception {
+        when(chatService.stream(eq(CONVERSATION), eq("hi"))).thenReturn(Flux.just(
+                new ChatEvent.Token("a"), new ChatEvent.Failed(ChatFailure.of(ChatErrorCode.TIMEOUT))));
+
+        List<String[]> frames = frames(streamBody(validRequest("hi")));
+
+        assertThat(frames).extracting(frame -> frame[0]).containsExactly("token", "error");
+        assertThat(jsonOf(frames.get(0)).asString()).isEqualTo("a");
+        JsonNode error = jsonOf(frames.get(1));
+        assertThat(error.get("code").asString()).isEqualTo("TIMEOUT");
+        assertThat(error.get("message").asString()).isEqualTo(ChatErrorCode.TIMEOUT.userMessage());
+        // The error object keeps its 001 shape: no auth-only fieldErrors member.
+        assertThat(new ArrayList<>(error.propertyNames()))
+                .contains("code", "message")
+                .isSubsetOf("code", "message", "retryAfterSeconds");
+    }
+
+    /** Each SSE frame as {@code [eventName, dataLine]}, in order. */
+    private static List<String[]> frames(String body) {
+        List<String[]> frames = new ArrayList<>();
+        for (String block : body.split("\n\n")) {
+            String event = null;
+            StringBuilder data = new StringBuilder();
+            for (String line : block.split("\n")) {
+                if (line.startsWith("event:")) {
+                    event = line.substring("event:".length()).trim();
+                } else if (line.startsWith("data:")) {
+                    data.append(line.substring("data:".length()).trim());
+                }
+            }
+            if (event != null) {
+                frames.add(new String[] {event, data.toString()});
+            }
+        }
+        return frames;
+    }
+
+    private JsonNode jsonOf(String[] frame) {
+        return objectMapper.readTree(frame[1]);
     }
 
     private String streamBody(String json) throws Exception {

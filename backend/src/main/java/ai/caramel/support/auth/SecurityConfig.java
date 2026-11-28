@@ -1,6 +1,7 @@
 package ai.caramel.support.auth;
 
 import jakarta.servlet.DispatcherType;
+import java.time.Clock;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Configuration;
 import org.springframework.http.HttpMethod;
@@ -10,6 +11,7 @@ import org.springframework.security.config.annotation.web.configuration.EnableWe
 import org.springframework.security.config.annotation.web.configurers.AbstractHttpConfigurer;
 import org.springframework.security.web.SecurityFilterChain;
 import org.springframework.security.web.authentication.logout.HttpStatusReturningLogoutSuccessHandler;
+import org.springframework.security.web.context.SecurityContextHolderFilter;
 import org.springframework.security.web.csrf.CookieCsrfTokenRepository;
 import org.springframework.security.web.csrf.CsrfFilter;
 import tools.jackson.databind.ObjectMapper;
@@ -26,6 +28,8 @@ import tools.jackson.databind.ObjectMapper;
  *       dispatch, so a reply that started while signed in can finish.</li>
  *   <li>CSRF uses the SPA pattern: a script-readable {@code XSRF-TOKEN} cookie, echoed in an
  *       {@code X-XSRF-TOKEN} header on every {@code POST} and {@code DELETE}.</li>
+ *   <li>A session older than the absolute limit since sign-in is invalidated before the
+ *       context is loaded, so the request continues as a visitor (research A-7).</li>
  *   <li>Unauthenticated is a JSON {@code 401}, a CSRF failure a JSON {@code 403}. Nothing
  *       redirects, and no HTML login page or HTTP Basic prompt exists.</li>
  * </ul>
@@ -46,13 +50,18 @@ public class SecurityConfig {
     @Bean
     public SecurityFilterChain securityFilterChain(HttpSecurity http,
                                                    CookieCsrfTokenRepository csrfTokenRepository,
-                                                   ObjectMapper objectMapper) throws Exception {
+                                                   ObjectMapper objectMapper,
+                                                   AuthProperties authProperties,
+                                                   Clock clock) throws Exception {
         JsonAuthenticationEntryPoint entryPoint = new JsonAuthenticationEntryPoint(objectMapper);
         JsonAccessDeniedHandler accessDeniedHandler = new JsonAccessDeniedHandler(objectMapper, entryPoint);
 
         http
                 .csrf(csrf -> csrf.spa().csrfTokenRepository(csrfTokenRepository))
                 .addFilterAfter(new CsrfCookieFilter(), CsrfFilter.class)
+                // Ends a session 7 days after sign-in before the context is loaded from it (A-7).
+                .addFilterBefore(new SessionAbsoluteTimeoutFilter(authProperties, clock),
+                        SecurityContextHolderFilter.class)
                 .authorizeHttpRequests(auth -> auth
                         .dispatcherTypeMatchers(DispatcherType.ASYNC, DispatcherType.ERROR).permitAll()
                         .requestMatchers(HttpMethod.POST,
