@@ -1,6 +1,15 @@
 # Prompt pack: taking the Caramel AI support chat to industry standard with Haiku 5.5
 
-This folder holds paste-ready prompts for GitHub Spec Kit. You run them in Claude Code inside this repository. There is one file per improvement, and each file has five prompts in a fixed order:
+This folder holds paste-ready prompts for GitHub Spec Kit. You run them in Claude Code inside this repository. It has two sub-folders:
+
+| Folder | What is in it |
+|---|---|
+| [`speckit/`](speckit/) | The course prompts for the Caramel AI chat: five features, each with five Spec Kit prompts in a fixed order |
+| [`generic/`](generic/) | Three standalone prompts that are not tied to Caramel AI: build a Spring AI chatbot on OpenRouter, turn it into a RAG knowledge bot, and deploy it to Render's free tier |
+
+## The course prompts (`speckit/`)
+
+Each file has five prompts in a fixed order:
 
 1. **Constitution** (`/speckit-constitution`): amend the project rules so the feature is allowed and governed.
 2. **Specify** (`/speckit-specify`): write *what* and *why* (user stories, requirements, success criteria).
@@ -10,18 +19,26 @@ This folder holds paste-ready prompts for GitHub Spec Kit. You run them in Claud
 
 | Order | File | Feature folder | Git branch |
 |---|---|---|---|
-| 1 | [01-ui-thinking-and-answer-bubbles.md](01-ui-thinking-and-answer-bubbles.md) | `specs/003-thinking-answer-bubbles` | `003-thinking-answer-bubbles` |
-| 2 | [02-authentication-sign-up-sign-in.md](02-authentication-sign-up-sign-in.md) | `specs/002-user-auth` (refreshed) | `002-user-auth` |
-| 3 | [03-database-conversation-history.md](03-database-conversation-history.md) | `specs/004-conversation-history` | `004-conversation-history` |
-| 4 | [04-rag-knowledge-base.md](04-rag-knowledge-base.md) | `specs/005-rag-knowledge-base` | `005-rag-knowledge-base` |
-| 5 | [05-answer-quality-and-reliability.md](05-answer-quality-and-reliability.md) | `specs/006-answer-quality` | `006-answer-quality` |
+| 1 | [01-ui-thinking-and-answer-bubbles.md](speckit/01-ui-thinking-and-answer-bubbles.md) | `specs/003-thinking-answer-bubbles` | `003-thinking-answer-bubbles` |
+| 2 | [02-authentication-sign-up-sign-in.md](speckit/02-authentication-sign-up-sign-in.md) | `specs/002-user-auth` (refreshed) | `002-user-auth` |
+| 3 | [03-database-conversation-history.md](speckit/03-database-conversation-history.md) | `specs/004-conversation-history` | `004-conversation-history` |
+| 4 | [04-rag-knowledge-base.md](speckit/04-rag-knowledge-base.md) | `specs/005-rag-knowledge-base` | `005-rag-knowledge-base` |
+| 5 | [05-answer-quality-and-reliability.md](speckit/05-answer-quality-and-reliability.md) | `specs/006-answer-quality` | `006-answer-quality` |
 
 Run the features in this order. Each one builds on the one before: thinking events, then users, then stored conversations, then retrieval, then quality gates over all of it.
+
+## The generic prompts (`generic/`)
+
+[springai-chatbot-rag-render-prompts.md](generic/springai-chatbot-rag-render-prompts.md) has three paste-ready prompts. Run them in order in a new, empty project:
+
+1. **Generic chatbot**: React + TypeScript frontend, Spring Boot + Spring AI backend, OpenRouter for the model, and an editable `ai-config.properties` for model names.
+2. **RAG knowledge bot**: refactors the chatbot to answer questions about Ruthran Raghavan from [`generic/knowledge-base/`](generic/knowledge-base/) (the profile as Markdown and PDF). It adds chunking, OpenRouter embeddings, pgvector, top-K retrieval, and OpenRouter re-ranking.
+3. **Render deploy**: installs the Render MCP server and deploys one free Docker web service plus a free Postgres database through a `render.yaml` Blueprint.
 
 ## The model budget: 99% Haiku 5.5, 1% Sonnet 5.5
 
 - Start every session with `/model haiku` and check with `/status` that Haiku 5.5 is active. Every prompt in this pack is written for Haiku.
-- Sonnet 5.5 is used for **exactly one command** in the whole course: the `/speckit-analyze` checkpoint in file 04 (RAG). RAG is the feature where a cross-artifact mistake costs the most, and a read-only analysis is the cheapest place to spend the stronger model. Switch with `/model sonnet`, run that one command, then switch back with `/model haiku` before you do anything else.
+- Sonnet 5.5 is used for **exactly one command** in the course: the `/speckit-analyze` checkpoint in [`speckit/04-rag-knowledge-base.md`](speckit/04-rag-knowledge-base.md) (RAG). RAG is the feature where a cross-artifact mistake costs the most, and a read-only analysis is the cheapest place to spend the stronger model. Switch with `/model sonnet`, run that one command, then switch back with `/model haiku` before you do anything else.
 - Nothing else uses Sonnet, including debugging. When Haiku gets stuck, the stop rule below hands the problem back to the student instead of escalating the model.
 
 ## Why these prompts work with a small model
